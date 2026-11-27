@@ -461,7 +461,15 @@ header .me button{flex:none;white-space:nowrap}
 html{overflow-x:clip}
 @media (max-width:520px){header .me .lbl{display:none}header .me .mnm{max-width:30vw}header .me button{padding:6px 10px!important;font-size:16px}header .me{gap:6px}}
 @media (max-width:360px){header .me .mnm{display:none}}
-.clwrap{display:grid;gap:10px}@media (min-width:760px){.clwrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+.clfull{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.clfull .clwrap{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.clboard{flex:1 1 0;min-height:0;position:relative;display:flex;justify-content:center;align-items:center}
+.clboard svg{height:100%!important;width:auto!important;max-width:100%;max-height:100%;aspect-ratio:1/1}
+.clzoom{position:absolute;right:4px;bottom:4px;padding:4px 10px!important;font-size:13px!important;background:#0b0e0dcc!important}
+.clpanel{flex:none}
+.clpad{flex:none!important;gap:6px!important}.clpad button{padding:0!important;height:min(7vh,56px);font-size:24px}
+.clfb h3{font-size:18px}
+@media (min-width:760px) and (orientation:landscape){.clfull .clwrap{flex-direction:row}.clfull .clpanel{width:42%;display:flex;flex-direction:column;justify-content:center}.clpad button{height:min(9vh,72px)}}
 .gdt{width:100%;border-collapse:collapse}.gdt td,.gdt th{padding:6px 8px;border-top:1px solid var(--line)}
 #mbox.wide{max-width:720px;width:calc(100vw - 24px)}
 .wt-all{height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:10px}
@@ -779,7 +787,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=68;
+const APPV=70;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -2745,8 +2753,14 @@ function boardSVG(darts,size,box){const P=(r,a)=>[(r*Math.cos(a*Math.PI/180)).to
  if(box){const rc=Math.hypot(box.x,box.y);const rl=rc+h*.62<176?rc+h*.62:Math.max(22,rc-h*.62);BOT_ORDER.forEach((n,i)=>{const[tx,ty]=P(rl,90-i*18);if(Math.abs(tx-box.x)>h*.92||Math.abs(ty-box.y)>h*.92)return;
   g+=`<text x="${tx}" y="${ty}" style="font-size:${(h*.11).toFixed(1)}px;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:${(h*.025).toFixed(2)}px;opacity:.9" font-weight="900" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${n}</text>`;});}
  const pts0=(darts||[]).map(d=>[d.x||0,-(d.y||0)]);const ccx=pts0.length?pts0.reduce((a,p)=>a+p[0],0)/pts0.length:0,ccy=pts0.length?pts0.reduce((a,p)=>a+p[1],0)/pts0.length:0;
- g+=(darts||[]).map((d,k)=>{let x=d.x||0,y=-(d.y||0);const r=Math.hypot(x,y);if(r>194){x=x/r*194;y=y/r*194;}
-  const dd=Math.hypot(x-ccx,y-ccy);const ang=dd>mr*.6?Math.atan2(y-ccy,x-ccx):[-40,-140,-90][k%3]*Math.PI/180,L=mr*2.7,lx=x+Math.cos(ang)*L,ly=y+Math.sin(ang)*L,tip=Math.max(1.1,mr*.26);
+ const TIPS=(darts||[]).map(d=>{let x=d.x||0,y=-(d.y||0);const r=Math.hypot(x,y);if(r>194){x=x/r*194;y=y/r*194;}return[x,y];}),LABS=[];
+ g+=(darts||[]).map((d,k)=>{const[x,y]=TIPS[k];
+  const L=mr*2.7;const dd=Math.hypot(x-ccx,y-ccy);const pref=dd>mr*.6?Math.atan2(y-ccy,x-ccx):[-40,-140,-90][k%3]*Math.PI/180;
+  let ang=pref,bsc=-1e9;for(let q=0;q<16;q++){const a=pref+(q%2?1:-1)*Math.ceil(q/2)*Math.PI/8;const px=x+Math.cos(a)*L,py=y+Math.sin(a)*L;
+   let md=1e9;TIPS.forEach(([tx,ty],j)=>{if(j!==k)md=Math.min(md,Math.hypot(px-tx,py-ty)-mr*1.2);});LABS.forEach(([ax,ay])=>md=Math.min(md,Math.hypot(px-ax,py-ay)-mr*1.9));
+   TIPS.forEach(([tx,ty],j)=>{if(j===k)return;/* Linie darf nicht über eine fremde Spitze laufen */const t=Math.max(0,Math.min(1,((tx-x)*(px-x)+(ty-y)*(py-y))/(L*L)));md=Math.min(md,Math.hypot(x+(px-x)*t-tx,y+(py-y)*t-ty)-mr*.5);});
+   const sc=Math.min(md,mr*2)-q*.01;if(sc>bsc){bsc=sc;ang=a;}}
+  const lx=x+Math.cos(ang)*L,ly=y+Math.sin(ang)*L;LABS.push([lx,ly]);const tip=Math.max(1.1,mr*.26);
   return `<g><line x1="${x}" y1="${y}" x2="${lx}" y2="${ly}" stroke="#ffd34d" stroke-width="${mr*.22}"/><circle cx="${lx}" cy="${ly}" r="${mr*.85}" fill="#ffd34d" stroke="#000" stroke-width="${mr*.2}"/><text x="${lx}" y="${ly}" style="font-size:${(mr*1.05).toFixed(2)}px;fill:#000" font-weight="900" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${k+1}</text><circle cx="${x}" cy="${y}" r="${tip*1.9}" fill="#000"/><circle cx="${x}" cy="${y}" r="${tip}" fill="#ffd34d"/></g>`;}).join('');
  const vb=box?`${box.x-h} ${box.y-h} ${2*h} ${2*h}`:'-200 -200 400 400';
  return `<svg viewBox="${vb}" style="width:${size};height:${size};display:block;margin:0 auto;border-radius:${box?'18px':'50%'}">${g}</svg>`;}
@@ -2787,7 +2801,7 @@ function clNext(){const L=S.live,s=L.st,c=s.cur;if(!c)return;s.rest[c.tm]=c.afte
 function clFinish(){const s=S.live.st;const pct=s.q?Math.round(s.ok/s.q*100):0;finishEx(pct,{calls:s.q,ok:s.ok,restOk:s.cfg.rest?s.okR:undefined,avgSec:s.q?Math.round(s.tsum/s.q/100)/10:0,time:Math.round(s.tsum/1000)});}
 const clDn=d=>d.v===0?'0 (daneben)':d.n===25?(d.m===2?'Bull (50)':'25'):(d.m===3?'T':d.m===2?'D':'')+d.n+(d.m>1?` (${d.v})`:'');
 function vCaller(){const L=S.live,s=L.st;if(s.phase==='play'&&s.cur&&s.shown<s.cur.ds.length&&!CL_T)setTimeout(clAnim,0);
- const head=`<div class="row" style="margin-bottom:8px"><b class="sp">📢 Caller-Training</b>${s.phase==='play'?`<span class="muted">Ansage ${s.q+(s.fb?0:1)} · ✓ ${s.ok}</span>`:''}<button class="sm ghost" onclick="ask('Training abbrechen?','Abbrechen',()=>{clearTimeout(CL_T);S.live=null;save();go('ex','caller')},true)">✕</button></div>`;
+ const head=`<div class="row" style="margin-bottom:4px;flex-wrap:nowrap"><b class="sp">📢 Caller-Training</b>${s.phase==='play'?`<span class="muted">Ansage ${s.q+(s.fb?0:1)} · ✓ ${s.ok}</span>`:''}<button class="sm ghost" onclick="ask('Training abbrechen?','Abbrechen',()=>{clearTimeout(CL_T);S.live=null;save();go('ex','caller')},true)">✕</button></div>`;
  if(!s.phase||s.phase==='setup'){const c=CL_SET;const ch=(k,v,l)=>`<button class="${c[k]===v?'on':''}" onclick="CL_SET.${k}=${JSON.stringify(v)};render()">${l}</button>`;
   return head+`<div class="card"><p class="muted" style="margin-top:0">Die Bots spielen 501 Double Out. Du siehst, wo die Pfeile stecken, und sagst an, was geworfen wurde – wie am Board.</p>
   <label>Spiel</label><div class="chips">${ch('dbl',false,'👤 Einzel · 2 Bots')}${ch('dbl',true,'👥 Doppel · 4 Bots')}</div>
@@ -2803,22 +2817,24 @@ function vCaller(){const L=S.live,s=L.st;if(s.phase==='play'&&s.cur&&s.shown<s.c
   <div class="muted small" style="margin:10px 0;letter-spacing:2px;word-break:break-all">${s.log.join(' ')}</div>
   <button class="pri" style="width:100%;padding:16px;font-size:18px" onclick="clFinish()">Ergebnis speichern</button></div>`;}
  const c=s.cur,nm=clNames(s.cfg.dbl);const vis=c.ds.slice(0,s.shown);const all=s.shown>=c.ds.length;const f=s.fb;
- const sb=`<div class="row" style="gap:8px;margin-bottom:8px">${[0,1].map(tm=>{const on=c.tm===tm;const who=s.cfg.dbl?(tm?'Bot 2 & 4':'Bot 1 & 3'):nm[tm];
-  return `<div class="sp card" style="margin:0;padding:8px 10px;text-align:center;border-color:${on?'var(--accent)':'var(--line)'};opacity:${on?1:.65}"><div class="small" style="font-weight:800">${on?'🎯 ':''}${who}${s.cfg.bo>1?` · Legs ${s.legs[tm]}`:''}</div><div style="font-size:30px;font-weight:900;line-height:1.1">${tm===c.tm?c.before:s.rest[tm]}</div></div>`;}).join('')}</div>`;
- const thrower=`<div class="muted small" style="text-align:center;margin-bottom:4px">${s.cfg.dbl?`Am Wurf: <b style="color:var(--text)">${nm[c.who]}</b> · `:''}Rest vor der Aufnahme: <b style="color:var(--text)">${c.before}</b></div>`;
+ const sb=`<div class="row clsb" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">${[0,1].map(tm=>{const on=c.tm===tm;const who=s.cfg.dbl?(tm?'Bot 2 & 4':'Bot 1 & 3'):nm[tm];
+  return `<div class="sp card" style="margin:0;padding:4px 8px;text-align:center;min-width:0;border-color:${on?'var(--accent)':'var(--line)'};opacity:${on?1:.65}"><div class="small" style="font-weight:800">${on?'🎯 ':''}${who}${s.cfg.bo>1?` · Legs ${s.legs[tm]}`:''}</div><div style="font-size:24px;font-weight:900;line-height:1.1">${tm===c.tm?c.before:s.rest[tm]}</div></div>`;}).join('')}</div>`;
+ const thrower=`<div class="muted small" style="text-align:center;margin-bottom:2px">${s.cfg.dbl?`Am Wurf: <b style="color:var(--text)">${nm[c.who]}</b> · `:''}Rest vor der Aufnahme: <b style="color:var(--text)">${c.before}</b></div>`;
  let panel;
  if(f){const brk=c.ds.map(clDn).join(' · ');
-  panel=`<div class="card" style="text-align:center;border-color:${f.ok?'var(--accent)':'var(--accent2)'}"><div style="font-size:34px">${f.ok?'✅':f.restMiss?'🟡':'❌'}</div>
-   <h3 style="margin:2px 0">${f.ok?(c.fin?'Game shot! 🎉':'Richtig!'):f.restMiss?'Punkte richtig – Rest falsch':'Leider falsch'}</h3>
-   <p style="margin:6px 0">${brk}</p><p style="margin:0">= <b style="font-size:22px;color:var(--gold)">${c.bust?'Bust – no score (0)':c.sum}</b>${!f.ok&&!f.restMiss?` <span class="muted">· du: ${f.val}</span>`:''}</p>
+  panel=`<div class="card clfb" style="text-align:center;margin:0;padding:10px 12px;border-color:${f.ok?'var(--accent)':'var(--accent2)'}"><h3 style="margin:0 0 2px">${f.ok?'✅':f.restMiss?'🟡':'❌'} ${f.ok?(c.fin?'Game shot! 🎉':'Richtig!'):f.restMiss?'Punkte richtig – Rest falsch':'Leider falsch'}</h3>
+   <p style="margin:4px 0">${brk}</p><p style="margin:0">= <b style="font-size:22px;color:var(--gold)">${c.bust?'Bust – no score (0)':c.sum}</b>${!f.ok&&!f.restMiss?` <span class="muted">· du: ${f.val}</span>`:''}</p>
    ${s.cfg.rest&&!c.fin?`<p style="margin:4px 0 0">Rest: <b>${c.after}</b>${f.restMiss?` <span class="muted">· du: ${f.valR}</span>`:''}</p>`:''}
    ${c.fin?`<p style="margin:6px 0 0;color:var(--accent)">${s.cfg.dbl?(c.tm?'Bot 2 & 4':'Bot 1 & 3'):nm[c.tm]} gewinnt das Leg!</p>`:''}
-   ${f.ok?'':`<button class="pri" style="width:100%;margin-top:12px;padding:14px;font-size:18px" onclick="clNext()">Weiter ›</button>`}</div>`;}
+   ${f.ok?'':`<button class="pri" style="width:100%;margin-top:8px;padding:12px;font-size:18px" onclick="clNext()">Weiter ›</button>`}</div>`;}
  else{const fld=s.step==='score'?s.in:s.inR;
-  panel=`<div class="inbox" style="height:64px">${fld||`<span class="muted" style="font-size:20px">${!all?'Pfeile fliegen …':s.step==='score'?'Punkte der Aufnahme':'Rest danach („You require …“)'}</span>`}<button class="bksp" onclick="clKey('del')">⌫</button></div>
+  panel=`<div class="inbox" style="height:52px">${fld||`<span class="muted" style="font-size:20px">${!all?'Pfeile fliegen …':s.step==='score'?'Punkte der Aufnahme':'Rest danach („You require …“)'}</span>`}<button class="bksp" onclick="clKey('del')">⌫</button></div>
   ${s.step==='rest'?`<div class="muted small" style="text-align:center;margin:4px 0">Punkte: <b style="color:var(--text)">${s.in}</b> ✓ – jetzt den Rest</div>`:''}
-  <div class="pad" style="margin-top:8px">${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="clKey('${n}')">${n}</button>`).join('')}<button onclick="${s.step==='score'?"S.live.st.in='0';clCheck()":"clKey('del')"}" style="font-size:15px">${s.step==='score'?'Bust / 0':'⌫'}</button><button onclick="clKey('0')">0</button><button class="pri" onclick="clKey('ok')">OK</button></div>`;}
- return head+sb+thrower+`<div class="clwrap"><div class="clboard">${boardSVG(vis,'min(88vw,46vh)',clBox(c.ds))}<div style="text-align:center;margin-top:6px"><button class="sm ghost" onclick="CL_ZOOM=!CL_ZOOM;try{localStorage.setItem('dc_clzoom',CL_ZOOM?'1':'0')}catch(e){};render()">${CL_ZOOM?'🔍 Ganzes Board zeigen':'🔍 Näher ran'}</button></div></div><div class="clpanel">${panel}</div></div>`;}
+  <div class="pad clpad" style="margin-top:6px">${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="clKey('${n}')">${n}</button>`).join('')}<button onclick="${s.step==='score'?"S.live.st.in='0';clCheck()":"clKey('del')"}" style="font-size:15px">${s.step==='score'?'Bust / 0':'⌫'}</button><button onclick="clKey('0')">0</button><button class="pri" onclick="clKey('ok')">OK</button></div>`;}
+ setTimeout(clFit,0);
+ return `<div class="clfull">`+head+sb+thrower+`<div class="clwrap"><div class="clboard">${boardSVG(vis,'100%',clBox(c.ds))}<button class="sm ghost clzoom" onclick="CL_ZOOM=!CL_ZOOM;try{localStorage.setItem('dc_clzoom',CL_ZOOM?'1':'0')}catch(e){};render()" title="${CL_ZOOM?'Ganzes Board zeigen':'Näher ran'}">${CL_ZOOM?'🔍 ganz':'🔍 nah'}</button></div><div class="clpanel">${panel}</div></div></div>`;}
+function clFit(){const el=document.querySelector('.clfull');if(!el)return;const top=el.getBoundingClientRect().top+window.scrollY;el.style.height=Math.max(420,window.innerHeight-top-14)+"px";}
+window.addEventListener('resize',()=>{if(document.querySelector('.clfull'))clFit();});
 /* Login: Namensvorschläge ab dem ersten Buchstaben (private Profile erscheinen nicht) */
 function loginSug(v){const el=document.getElementById('lsug');if(!el)return;const q=(v||'').trim().toLowerCase();
  if(!q){el.innerHTML='';return;}
