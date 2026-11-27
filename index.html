@@ -461,6 +461,7 @@ header .me button{flex:none;white-space:nowrap}
 html{overflow-x:clip}
 @media (max-width:520px){header .me .lbl{display:none}header .me .mnm{max-width:30vw}header .me button{padding:6px 10px!important;font-size:16px}header .me{gap:6px}}
 @media (max-width:360px){header .me .mnm{display:none}}
+.clwrap{display:grid;gap:10px}@media (min-width:760px){.clwrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
 .gdt{width:100%;border-collapse:collapse}.gdt td,.gdt th{padding:6px 8px;border-top:1px solid var(--line)}
 #mbox.wide{max-width:720px;width:calc(100vw - 24px)}
 .wt-all{height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:10px}
@@ -778,7 +779,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=64;
+const APPV=65;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -961,7 +962,7 @@ function botHit(x,y){const r=Math.hypot(x,y);if(r<=6.35)return{n:25,m:2,v:50};if
  const m=r>=99&&r<=107?3:r>=162?2:1;return{n,m,v:n*m};}
 let BOT_RNG=Math.random;
 function botGauss(){let u=0,v=0;while(!u)u=BOT_RNG();while(!v)v=BOT_RNG();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
-function botThrow(t,sig){const[x,y]=botAim(t);return botHit(x+botGauss()*sig,y+botGauss()*sig);}
+function botThrow(t,sig){const[x,y]=botAim(t);const px=Math.round((x+botGauss()*sig)*10)/10,py=Math.round((y+botGauss()*sig)*10)/10;return Object.assign(botHit(px,py),{x:px,y:py});}
 const botName=d=>d.v===0?'0':d.n===25?(d.m===2?'Bull':'25'):(d.m===3?'T':d.m===2?'D':'')+d.n;
 /* Wohin zielen? rest = Rest, k = Darts übrig in der Aufnahme */
 function botTarget(rest,k,out,inn){
@@ -2721,6 +2722,84 @@ function vCoCalc(){const L=S.live,s=L.st;if(!s.task){ccStart();}const t=s.task,f
   <div class="row" style="gap:6px;margin-top:6px"><button class="sp" onclick="ccPick(25,'25',false)">25</button><button class="sp" onclick="ccPick(50,'Bull',true)">Bull</button><button class="sp" onclick="if(S.live.st.pick.length){S.live.st.pick.pop();render();}">⌫</button></div>
   <div class="row" style="gap:6px;margin-top:10px"><button class="sp red" onclick="ccCheck(true)">🚫 Kein Finish</button><button class="sp pri" style="padding:14px" onclick="ccCheck(false)">✔ Prüfen</button></div></div>`;}
 
+
+/* ===================== Caller-Training: Bots spielen, du sagst an ===================== */
+function boardSVG(darts,size,box){const P=(r,a)=>[(r*Math.cos(a*Math.PI/180)).toFixed(2),(-r*Math.sin(a*Math.PI/180)).toFixed(2)];
+ const sec=(r1,r2,a1,a2,f)=>{const[x1,y1]=P(r2,a1),[x2,y2]=P(r2,a2),[x3,y3]=P(r1,a2),[x4,y4]=P(r1,a1);return `<path d="M${x1},${y1} A${r2},${r2} 0 0,1 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 0,0 ${x4},${y4}Z" fill="${f}"/>`;};
+ let g=`<circle r="198" fill="#141414"/>`;
+ BOT_ORDER.forEach((n,i)=>{const a1=90-i*18+9,a2=90-i*18-9;const dk=i%2===0;
+  g+=sec(15.9,99,a1,a2,dk?'#1b1b1b':'#efe6cf')+sec(99,107,a1,a2,dk?'#d23b3b':'#1f8f4e')+sec(107,162,a1,a2,dk?'#1b1b1b':'#efe6cf')+sec(162,170,a1,a2,dk?'#d23b3b':'#1f8f4e');
+  const[tx,ty]=P(184,90-i*18);g+=`<text x="${tx}" y="${ty}" style="font-size:17px;fill:#fff" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${n}</text>`;});
+ g+=`<circle r="15.9" fill="#1f8f4e"/><circle r="6.35" fill="#d23b3b"/>`;
+ const h=box?box.h:200,mr=Math.max(4.6,8*h/200);
+ g+=(darts||[]).map((d,k)=>{let x=d.x||0,y=-(d.y||0);const r=Math.hypot(x,y);if(r>194){x=x/r*194;y=y/r*194;}
+  return `<g><circle cx="${x}" cy="${y}" r="${mr}" fill="#ffd34d" stroke="#000" stroke-width="${mr*.28}"/><text x="${x}" y="${y}" style="font-size:${(mr*1.2).toFixed(2)}px;fill:#000" font-weight="900" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${k+1}</text></g>`;}).join('');
+ const vb=box?`${box.x-h} ${box.y-h} ${2*h} ${2*h}`:'-200 -200 400 400';
+ return `<svg viewBox="${vb}" style="width:${size};height:${size};display:block;margin:0 auto;border-radius:${box?'18px':'50%'}">${g}</svg>`;}
+let CL_ZOOM=localStorage.getItem('dc_clzoom')!=='0';
+function clBox(ds){if(!CL_ZOOM||!ds.length)return null;const pts=ds.map(d=>{let x=d.x||0,y=-(d.y||0);const r=Math.hypot(x,y);if(r>194){x=x/r*194;y=y/r*194;}return[x,y];});
+ const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;const far=Math.max(...pts.map(p=>Math.hypot(p[0]-cx,p[1]-cy)));
+ const h=Math.min(200,Math.max(85,far+50));return h>=170?null:{x:Math.max(-200+h,Math.min(200-h,cx)),y:Math.max(-200+h,Math.min(200-h,cy)),h};}
+let CL_SET={dbl:false,lv:60,bo:1,rest:false,fast:false};
+try{Object.assign(CL_SET,JSON.parse(localStorage.getItem('dc_callset')||'{}'));}catch(e){}
+function clNames(dbl){return dbl?['Bot 1','Bot 2','Bot 3','Bot 4']:['Bot A','Bot B'];}
+function clStart(){const L=S.live,s=L.st;Object.assign(s,{phase:'play',cfg:Object.assign({},CL_SET),sig:botSigma(CL_SET.lv),rest:[501,501],legs:[0,0],thr:0,legStart:0,q:0,ok:0,okR:0,qR:0,tsum:0,log:[],in:'',inR:'',step:'score',fb:null,shown:0});
+ try{localStorage.setItem('dc_callset',JSON.stringify(CL_SET));}catch(e){}clVisit();save();render();}
+function clTeam(s){return s.cfg.dbl?s.thr%2:s.thr;}
+function clVisit(){const s=S.live.st;const tm=clTeam(s);const r=s.rest[tm];const v=botVisit(r,'double',true,s.sig);
+ s.cur={who:s.thr,tm,before:r,ds:v.ds.map(d=>({n:d.n,m:d.m,v:d.v,x:d.x,y:d.y})),sum:v.bust?0:v.sum,bust:!!v.bust,fin:!!v.fin,after:v.bust?r:r-v.sum};
+ s.shown=s.cfg.fast?s.cur.ds.length:0;s.in='';s.inR='';s.step='score';s.fb=null;s.t0=Date.now();clAnim();}
+let CL_T=null;
+function clAnim(){clearTimeout(CL_T);const L=S.live;if(!L||L.ex!=='caller')return;const s=L.st;if(!s.cur||s.shown>=s.cur.ds.length)return;
+ CL_T=setTimeout(()=>{CL_T=null;const L2=S.live;if(!L2||L2.ex!=='caller'||view!=='live')return;const s2=L2.st;s2.shown++;if(s2.shown>=s2.cur.ds.length)s2.t0=Date.now();render();clAnim();},s.shown===0?500:800);}
+function clKey(k){const s=S.live.st;if(s.fb||s.phase!=='play')return;if(s.shown<s.cur.ds.length)return toast('Warte, bis alle Pfeile stecken');
+ const f=s.step==='score'?'in':'inR';
+ if(k==='del'){s[f]=s[f].slice(0,-1);}else if(k==='ok'){if(s[f]==='')return toast('Erst eine Zahl eintippen');clCheck();return;}else if(s[f].length<3){s[f]+=k;}render();}
+function clCheck(){const s=S.live.st,c=s.cur;
+ if(s.step==='score'){const val=+s.in;const ok=val===c.sum;if(!s.cfg.rest||c.fin||!ok){s.q++;const dt=Date.now()-s.t0;s.tsum+=dt;if(ok)s.ok++;s.log.push(ok?'✓':'✗');s.fb={ok,val,dt};
+   if(s.cfg.rest&&!c.fin&&!ok){s.qR++;}save();render();if(ok)setTimeout(()=>{const L=S.live;if(L&&L.ex==='caller'&&L.st.fb&&L.st.fb.ok)clNext();},c.fin?1600:900);return;}
+  s.step='rest';s.okScore=true;render();return;}
+ const vr=+s.inR;const okR=vr===c.after;s.q++;s.qR++;const dt=Date.now()-s.t0;s.tsum+=dt;s.ok++;if(okR)s.okR++;s.log.push(okR?'✓':'½');s.fb={ok:okR,val:+s.in,valR:vr,dt,restMiss:!okR};save();render();
+ if(okR)setTimeout(()=>{const L=S.live;if(L&&L.ex==='caller'&&L.st.fb&&L.st.fb.ok)clNext();},900);}
+function clNext(){const L=S.live,s=L.st,c=s.cur;if(!c)return;s.rest[c.tm]=c.after;
+ if(c.fin){s.legs[c.tm]++;const need=Math.ceil(s.cfg.bo/2);if(s.legs[c.tm]>=need){s.phase='done';save();render();return;}
+  s.rest=[501,501];s.legStart=(s.legStart+1)%(s.cfg.dbl?4:2);s.thr=s.legStart;}
+ else s.thr=(s.thr+1)%(s.cfg.dbl?4:2);clVisit();save();render();}
+function clFinish(){const s=S.live.st;const pct=s.q?Math.round(s.ok/s.q*100):0;finishEx(pct,{calls:s.q,ok:s.ok,restOk:s.cfg.rest?s.okR:undefined,avgSec:s.q?Math.round(s.tsum/s.q/100)/10:0,time:Math.round(s.tsum/1000)});}
+const clDn=d=>d.v===0?'0 (daneben)':d.n===25?(d.m===2?'Bull (50)':'25'):(d.m===3?'T':d.m===2?'D':'')+d.n+(d.m>1?` (${d.v})`:'');
+function vCaller(){const L=S.live,s=L.st;if(s.phase==='play'&&s.cur&&s.shown<s.cur.ds.length&&!CL_T)setTimeout(clAnim,0);
+ const head=`<div class="row" style="margin-bottom:8px"><b class="sp">📢 Caller-Training</b>${s.phase==='play'?`<span class="muted">Ansage ${s.q+(s.fb?0:1)} · ✓ ${s.ok}</span>`:''}<button class="sm ghost" onclick="ask('Training abbrechen?','Abbrechen',()=>{clearTimeout(CL_T);S.live=null;save();go('ex','caller')},true)">✕</button></div>`;
+ if(!s.phase||s.phase==='setup'){const c=CL_SET;const ch=(k,v,l)=>`<button class="${c[k]===v?'on':''}" onclick="CL_SET.${k}=${JSON.stringify(v)};render()">${l}</button>`;
+  return head+`<div class="card"><p class="muted" style="margin-top:0">Die Bots spielen 501 Double Out. Du siehst, wo die Pfeile stecken, und sagst an, was geworfen wurde – wie am Board.</p>
+  <label>Spiel</label><div class="chips">${ch('dbl',false,'👤 Einzel · 2 Bots')}${ch('dbl',true,'👥 Doppel · 4 Bots')}</div>
+  <label>Stärke der Bots</label><div class="chips">${[30,40,50,60,70,80,90,100].map(v=>ch('lv',v,'Ø '+v)).join('')}</div>
+  <p class="muted small" style="margin:4px 0 0">Schwache Bots streuen mehr – mehr verschiedene Felder zum Zusammenrechnen.</p>
+  <label>Länge</label><div class="chips">${ch('bo',1,'1 Leg')}${ch('bo',3,'Best of 3')}</div>
+  <label>Ansage</label><div class="chips">${ch('rest',false,'Nur Punkte')}${ch('rest',true,'Punkte + Rest')}</div>
+  <label>Pfeile</label><div class="chips">${ch('fast',false,'Einzeln nacheinander')}${ch('fast',true,'Alle 3 sofort')}</div>
+  <button class="pri" style="width:100%;margin-top:16px;padding:16px;font-size:18px" onclick="clStart()">▶ Los geht's</button></div>`;}
+ if(s.phase==='done'){const pct=s.q?Math.round(s.ok/s.q*100):0;const nm=clNames(s.cfg.dbl);const w=s.legs[0]>s.legs[1]?0:1;
+  return head+`<div class="card" style="text-align:center"><div style="font-size:46px">🏁</div><h2 style="margin:4px 0">${s.cfg.dbl?(w?'Bot 2 & Bot 4':'Bot 1 & Bot 3'):nm[w]} gewinnt ${s.legs[w]}:${s.legs[1-w]}</h2>
+  <div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${pct} %</div><div class="k">richtig angesagt</div></div><div class="stat"><div class="v">${s.ok}/${s.q}</div><div class="k">Aufnahmen</div></div><div class="stat"><div class="v">${s.q?(s.tsum/s.q/1000).toFixed(1):'–'} s</div><div class="k">pro Ansage</div></div>${s.cfg.rest?`<div class="stat"><div class="v">${s.okR}/${s.qR}</div><div class="k">Rest richtig</div></div>`:''}</div>
+  <div class="muted small" style="margin:10px 0;letter-spacing:2px;word-break:break-all">${s.log.join(' ')}</div>
+  <button class="pri" style="width:100%;padding:16px;font-size:18px" onclick="clFinish()">Ergebnis speichern</button></div>`;}
+ const c=s.cur,nm=clNames(s.cfg.dbl);const vis=c.ds.slice(0,s.shown);const all=s.shown>=c.ds.length;const f=s.fb;
+ const sb=`<div class="row" style="gap:8px;margin-bottom:8px">${[0,1].map(tm=>{const on=c.tm===tm;const who=s.cfg.dbl?(tm?'Bot 2 & 4':'Bot 1 & 3'):nm[tm];
+  return `<div class="sp card" style="margin:0;padding:8px 10px;text-align:center;border-color:${on?'var(--accent)':'var(--line)'};opacity:${on?1:.65}"><div class="small" style="font-weight:800">${on?'🎯 ':''}${who}${s.cfg.bo>1?` · Legs ${s.legs[tm]}`:''}</div><div style="font-size:30px;font-weight:900;line-height:1.1">${tm===c.tm?c.before:s.rest[tm]}</div></div>`;}).join('')}</div>`;
+ const thrower=`<div class="muted small" style="text-align:center;margin-bottom:4px">${s.cfg.dbl?`Am Wurf: <b style="color:var(--text)">${nm[c.who]}</b> · `:''}Rest vor der Aufnahme: <b style="color:var(--text)">${c.before}</b></div>`;
+ let panel;
+ if(f){const brk=c.ds.map(clDn).join(' · ');
+  panel=`<div class="card" style="text-align:center;border-color:${f.ok?'var(--accent)':'var(--accent2)'}"><div style="font-size:34px">${f.ok?'✅':f.restMiss?'🟡':'❌'}</div>
+   <h3 style="margin:2px 0">${f.ok?(c.fin?'Game shot! 🎉':'Richtig!'):f.restMiss?'Punkte richtig – Rest falsch':'Leider falsch'}</h3>
+   <p style="margin:6px 0">${brk}</p><p style="margin:0">= <b style="font-size:22px;color:var(--gold)">${c.bust?'Bust – no score (0)':c.sum}</b>${!f.ok&&!f.restMiss?` <span class="muted">· du: ${f.val}</span>`:''}</p>
+   ${s.cfg.rest&&!c.fin?`<p style="margin:4px 0 0">Rest: <b>${c.after}</b>${f.restMiss?` <span class="muted">· du: ${f.valR}</span>`:''}</p>`:''}
+   ${c.fin?`<p style="margin:6px 0 0;color:var(--accent)">${s.cfg.dbl?(c.tm?'Bot 2 & 4':'Bot 1 & 3'):nm[c.tm]} gewinnt das Leg!</p>`:''}
+   ${f.ok?'':`<button class="pri" style="width:100%;margin-top:12px;padding:14px;font-size:18px" onclick="clNext()">Weiter ›</button>`}</div>`;}
+ else{const fld=s.step==='score'?s.in:s.inR;
+  panel=`<div class="inbox" style="height:64px">${fld||`<span class="muted" style="font-size:20px">${!all?'Pfeile fliegen …':s.step==='score'?'Punkte der Aufnahme':'Rest danach („You require …“)'}</span>`}<button class="bksp" onclick="clKey('del')">⌫</button></div>
+  ${s.step==='rest'?`<div class="muted small" style="text-align:center;margin:4px 0">Punkte: <b style="color:var(--text)">${s.in}</b> ✓ – jetzt den Rest</div>`:''}
+  <div class="pad" style="margin-top:8px">${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="clKey('${n}')">${n}</button>`).join('')}<button onclick="${s.step==='score'?"S.live.st.in='0';clCheck()":"clKey('del')"}" style="font-size:15px">${s.step==='score'?'Bust / 0':'⌫'}</button><button onclick="clKey('0')">0</button><button class="pri" onclick="clKey('ok')">OK</button></div>`;}
+ return head+sb+thrower+`<div class="clwrap"><div class="clboard">${boardSVG(vis,'min(88vw,46vh)',clBox(c.ds))}<div style="text-align:center;margin-top:6px"><button class="sm ghost" onclick="CL_ZOOM=!CL_ZOOM;try{localStorage.setItem('dc_clzoom',CL_ZOOM?'1':'0')}catch(e){};render()">${CL_ZOOM?'🔍 Ganzes Board zeigen':'🔍 Näher ran'}</button></div></div><div class="clpanel">${panel}</div></div>`;}
 /* Login: Namensvorschläge ab dem ersten Buchstaben (private Profile erscheinen nicht) */
 function loginSug(v){const el=document.getElementById('lsug');if(!el)return;const q=(v||'').trim().toLowerCase();
  if(!q){el.innerHTML='';return;}
@@ -3393,7 +3472,7 @@ Object.assign(EX,{
   desc:'Trainiere deine Bull-Genauigkeit – präzisere Treffer bringen mehr Punkte.',
   steps:['Wirf 10 Aufnahmen (30 Darts) auf das Bull.','Jedes Single Bull (25) zählt 1 Punkt.','Jedes Bullseye (50) zählt 2 Punkte.','Ergebnis: Gesamtpunkte aus 30 Darts (maximal 60).']}});
 const xr=(a,b,st=1)=>{const r=[];for(let n=a;st>0?n<=b:n>=b;n+=st)r.push(n);return r;};
-const EXCAT={warm:'Warm-up',score:'Scoring',dbl:'Doppel',co:'Checkout',bull:'Bull',kids:'Kids',bot:'Gegen den Bot'};
+const EXCAT={warm:'Warm-up',score:'Scoring',dbl:'Doppel',co:'Checkout',bull:'Bull',kids:'Kids',bot:'Gegen den Bot',call:'Callen'};
 /* 501 gegen den Dartbot als Baustein für Trainingspläne: jede Stärke als Best of 3 und Best of 5 */
 [3,5].forEach(bo=>{EX['x01bot_auto_'+bo]={name:`501 vs. Bot (Stärke je Spieler) · Best of ${bo}`,cat:'bot',dur:bo===3?12:20,sets:1,type:'x01bot',lv:50,bo,unit:'',desc:`501-Match gegen den Dartbot – die Stärke legt der Kapitän für jeden Spieler einzeln fest.`,steps:[`501 Double Out, Best of ${bo} Legs.`,'Jeder spielt gegen den Bot mit der Stärke, die der Kapitän für ihn eingestellt hat.','Zählt als erledigt, sobald das Match zu Ende gespielt ist.']};});
 [20,30,40,50,60,70,80,90,100,110].forEach(lv=>[3,5].forEach(bo=>{EX['x01bot_'+lv+'_'+bo]={name:`501 vs. Bot Ø ${lv} · Best of ${bo}`,cat:'bot',dur:bo===3?12:20,sets:1,type:'x01bot',lv,bo,unit:'',
@@ -3456,6 +3535,9 @@ Object.assign(EX,{
   steps:['Ein Dart auf Doppel 1, dann ein Dart auf Doppel 2 und so weiter.','Nach D20 ein Dart aufs Bullseye.','Tippe pro Dart Treffer oder Daneben.','Maximum: 21 Treffer.']},
  d8:hitsEx('D8','dbl'),d10:hitsEx('D10','dbl'),d12:hitsEx('D12','dbl'),d18:hitsEx('D18','dbl'),
  /* ---- Checkout ---- */
+ caller:{name:'Caller-Training',cat:'call',dur:10,sets:1,type:'caller',unit:'% richtig',better:'high',
+  desc:'Bots spielen 501 gegeneinander – du bist der Caller: Du siehst auf dem Board, wo die Pfeile stecken, und sagst die Aufnahme an. Kein Board nötig.',
+  steps:['Wähle Einzel (2 Bots) oder Doppel (4 Bots), die Stärke der Bots und wie viele Legs.','Die drei Pfeile erscheinen nacheinander auf dem Board. Tippe die Punkte der Aufnahme ein – bei „Bust“ oder keinem Treffer die 0.','Auf Wunsch sagst du zusätzlich den Rest an („You require …“).','Bei einem Fehler siehst du sofort, was richtig gewesen wäre. Ergebnis: Anteil richtiger Ansagen und deine Zeit pro Ansage.']},
  cocalc:{name:'Checkout-Rechner',cat:'co',dur:5,sets:1,type:'cocalc',max:10,unit:'richtig',better:'high',
   desc:'Nur Kopfrechnen, kein Board nötig: Finde für jeden Rest einen Checkout-Weg mit Double Out – so schnell wie möglich.',
   steps:['Du bekommst 10 Aufgaben: einen Rest und wie viele Darts du noch hast.','Tippe deinen Weg ein – z. B. T20, T19, D12. Der letzte Dart muss ein Doppel oder das Bull sein.','Gibt es kein Finish, tippe „Kein Finish“ (z. B. bei 169 oder wenn die Darts nicht reichen).','Nach jeder Aufgabe siehst du, ob es stimmt, und den Profi-Weg. Ergebnis: richtige Antworten – die Zeit zählt als Bonus mit.']},
@@ -3548,7 +3630,7 @@ function vExDetail(id){const e=EX[id];if(!e){view='train';return vTrain();}const
 /* --- Übung durchführen --- */
 function startEx(id,planIdx=null){const e=EX[id];const uid=planIdx!=null?S.planRun.uid:trUid();if(!uid)return toast('Erst Spieler wählen');
  if(e.type==='x01bot'){const ps=[uid,'bot:'+e.lv];whoStarts(ps,first=>{startX01(ps,501,{sets:false,bo:e.bo,setLegs:3},true,null,{out:'double',first});S.live.planEx={idx:planIdx,ex:id};save();});return;}
- const st={targets:{i:0,hits:0},hits:{v:0,hits:0},skill:{v:0,t:0,s:0,selT:null,selS:null},total:{sum:0,visits:[]},sprint:{rem:e.start,darts:0,visits:0},atc:{t:1,darts:0,dv:0},finlist:{n:e.from,ok:0},ladder:{n:e.from,rem:e.from,visits:0},streak:{n:e.from,rem:e.from,v:0,ok:0},tlist:{i:0,sum:0},visits:{v:0,sum:0,last:[]},catch:{i:0,v:0,rem:e.list?e.list[0]:0,pts:0,ok:0,darts:0},cogame:{cur:e.start,safe:e.start,rem:e.start,v:0,r:1,best:0,ok:0,log:[]},cocalc:{q:0,ok:0,task:null,pick:[],mult:1,t0:Date.now(),fb:null,log:[]},bull:{v:0,t:0,s:0,selT:null,selS:null}}[e.type];
+ const st={targets:{i:0,hits:0},hits:{v:0,hits:0},skill:{v:0,t:0,s:0,selT:null,selS:null},total:{sum:0,visits:[]},sprint:{rem:e.start,darts:0,visits:0},atc:{t:1,darts:0,dv:0},finlist:{n:e.from,ok:0},ladder:{n:e.from,rem:e.from,visits:0},streak:{n:e.from,rem:e.from,v:0,ok:0},tlist:{i:0,sum:0},visits:{v:0,sum:0,last:[]},catch:{i:0,v:0,rem:e.list?e.list[0]:0,pts:0,ok:0,darts:0},cogame:{cur:e.start,safe:e.start,rem:e.start,v:0,r:1,best:0,ok:0,log:[]},cocalc:{q:0,ok:0,task:null,pick:[],mult:1,t0:Date.now(),fb:null,log:[]},bull:{v:0,t:0,s:0,selT:null,selS:null},caller:{phase:'setup'}}[e.type];
  S.live={kind:'ex',ex:id,uid,st:JSON.parse(JSON.stringify(st)),hist:[],input:'',planIdx};save();go('live');}
 function exSnap(){const L=S.live;L.hist.push(JSON.stringify(L.st));if(L.hist.length>80)L.hist.shift();}
 function exUndo(){const L=S.live;if(L.input){L.input='';render();return;}const h=L.hist.pop();if(!h)return toast('Nichts zum Rückgängigmachen');L.st=JSON.parse(h);save();render();}
@@ -3556,7 +3638,7 @@ function padH(){return `<div class="inbox">${S.live.input||'<span class="muted" 
 const bigBtns=(fn,labels)=>`<div class="row">${labels.map(([v,l,c])=>`<button class="${c||'pri'} sp" style="padding:22px 0;font-size:22px" onclick="${fn}(${v})">${l}</button>`).join('')}</div>`;
 const undoBtn=()=>`<button class="ghost sm" style="margin-top:12px" onclick="exUndo()">↶ Rückgängig</button>`;
 const prog=(a,b)=>`<div style="height:10px;background:var(--panel2);border-radius:99px;margin:12px 0;overflow:hidden"><div style="height:100%;width:${Math.min(100,a/b*100)}%;background:var(--accent)"></div></div>`;
-function vEx(){const L=S.live,e=EX[L.ex],s=L.st;let body='';if(e.type==='cocalc')return vCoCalc();
+function vEx(){const L=S.live,e=EX[L.ex],s=L.st;let body='';if(e.type==='cocalc')return vCoCalc();if(e.type==='caller')return vCaller();
  const head=`<div class="muted" style="text-align:center">${AV(U(L.uid))} <b style="color:var(--text)">${esc(U(L.uid).nick)}</b> · ${e.name}${L.planIdx!=null?` · <span style="color:var(--gold)">${esc(S.planRun.name)}</span>`:''}</div>`;
  const big=(lab,sub)=>`<div class="muted" style="margin-top:14px;text-align:center">${sub}</div><div class="big-target">${lab}</div>`;
  const hitBtns=fn=>bigBtns(fn,[[0,'0','red'],[1,'1'],[2,'2'],[3,'3']]);
