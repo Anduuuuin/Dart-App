@@ -787,7 +787,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=70;
+const APPV=71;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -983,8 +983,8 @@ function botTarget(rest,k,out,inn){
  for(const f of [32,40,16,24,36,20,8,12,28,4,2]){const s=rest-f;if(s>=1&&s<=20)return String(s);}
  return rest>40?'T20':'1';}
 /* eine ganze Aufnahme simulieren */
-function botVisit(rest,out,inn,sig){const ds=[];let r=rest,inNow=inn,sum=0;
- for(let k=3;k>=1;k--){const t=botTarget(r,k,out,inNow);const d=botThrow(t,sig);ds.push(d);
+function botVisit(rest,out,inn,sig,aimFn){const ds=[];let r=rest,inNow=inn,sum=0;
+ for(let k=3;k>=1;k--){let t=botTarget(r,k,out,inNow);if(aimFn)t=aimFn(t,ds,r);const d=botThrow(t,sig);ds.push(d);
   if(!inNow){if(d.m===2){inNow=true;}else continue;}
   const nr=r-d.v;const okFin=out==='single'?true:out==='master'?d.m>=2:d.m===2;
   if(nr<0||(out!=='single'&&nr===1)||(nr===0&&!okFin))return{ds,bust:true,sum:0,inn:inNow};
@@ -2771,15 +2771,22 @@ function clBox(ds){if(!CL_ZOOM||!ds.length)return null;const pts=ds.map(d=>{let 
 let CL_SET={dbl:false,lv:60,bo:1,rest:false,fast:false};
 try{Object.assign(CL_SET,JSON.parse(localStorage.getItem('dc_callset')||'{}'));}catch(e){}
 function clNames(dbl){return dbl?['Bot 1','Bot 2','Bot 3','Bot 4']:['Bot A','Bot B'];}
-function clStart(){const L=S.live,s=L.st;Object.assign(s,{phase:'play',cfg:Object.assign({},CL_SET),sig:botSigma(CL_SET.lv),rest:[501,501],legs:[0,0],thr:0,legStart:0,q:0,ok:0,okR:0,qR:0,tsum:0,log:[],in:'',inR:'',step:'score',fb:null,shown:0});
+const clTyp=(s,i)=>s.prof&&s.prof[i]?` · ${s.prof[i].fav}er`:'';
+function clStart(){const L=S.live,s=L.st;Object.assign(s,{phase:'play',prof:null,cfg:Object.assign({},CL_SET),sig:botSigma(CL_SET.lv),rest:[501,501],legs:[0,0],thr:0,legStart:0,q:0,ok:0,okR:0,qR:0,tsum:0,log:[],in:'',inR:'',step:'score',fb:null,shown:0});
  try{localStorage.setItem('dc_callset',JSON.stringify(CL_SET));}catch(e){}clVisit();save();render();}
 function clNudge(d){if(d.v===0&&Math.hypot(d.x,d.y)>170){const r=Math.hypot(d.x,d.y);if(r<174){const f=174/r;return Object.assign({},d,{x:d.x*f,y:d.y*f});}return d;}
  const r0=Math.hypot(d.x,d.y);const B=[[0,6.35],[6.35,15.9],[15.9,99],[99,107],[107,162],[162,170]];const M=1.8;
  let r=r0;for(const[lo,hi] of B)if(r0>=lo&&r0<=hi){r=Math.min(Math.max(r0,lo+(lo?M:0)),hi-M);break;}
  let a=Math.atan2(d.y,d.x)*180/Math.PI;if(d.n!==25){const i=BOT_ORDER.indexOf(d.n);const c=90-i*18;let da=((a-c+540)%360)-180;const lim=9-Math.min(8,M/Math.max(r,1)*180/Math.PI);da=Math.max(-lim,Math.min(lim,da));a=c+da;}
  const nd=Object.assign({},d,{x:Math.round(r*Math.cos(a*Math.PI/180)*10)/10,y:Math.round(r*Math.sin(a*Math.PI/180)*10)/10});const h=botHit(nd.x,nd.y);return h.v===d.v&&h.m===d.m&&h.n===d.n?nd:d;}
+/* Spielertyp je Bot: 20er, 19er … – wechselt bei verdeckter/verfehlter Triple, nutzt ab und zu andere Felder */
+const CL_NB={20:[1,5],19:[7,3],18:[4,1],17:[2,3],16:[8,7]};
+function clProfiles(n){const pool=[20,19,20,19,18,17];return Array.from({length:n},(_,i)=>{let fav=i===1?19:i===2?20:i===3?(Math.random()<.5?18:19):(Math.random()<.6?20:19);if(n===2&&i===1&&Math.random()<.2)fav=18;return{fav,alt:fav===20?19:20};});}
+function clAimFn(p){const st={aim:p.fav,miss:0};const r=Math.random();if(r<.15)st.aim=p.alt;else if(r<.27)st.aim=[18,17,16,18][Math.floor(Math.random()*4)];
+ return(t,ds)=>{if(ds.length){const d=ds[ds.length-1];const nb=CL_NB[st.aim]||[];if(d.n!==st.aim)st.miss++;if(st.miss>=2||(st.miss===1&&Math.random()<.25)){st.aim=st.aim===p.fav?p.alt:p.fav;st.miss=0;}}
+  const m=/^T(20|19)$/.exec(t);return m?'T'+st.aim:t;};}
 function clTeam(s){return s.cfg.dbl?s.thr%2:s.thr;}
-function clVisit(){const s=S.live.st;const tm=clTeam(s);const r=s.rest[tm];const v=botVisit(r,'double',true,s.sig);
+function clVisit(){const s=S.live.st;const tm=clTeam(s);const r=s.rest[tm];if(!s.prof)s.prof=clProfiles(s.cfg.dbl?4:2);const v=botVisit(r,'double',true,s.sig,clAimFn(s.prof[s.thr]));
  s.cur={who:s.thr,tm,before:r,ds:v.ds.map(d=>clNudge({n:d.n,m:d.m,v:d.v,x:d.x,y:d.y})),sum:v.bust?0:v.sum,bust:!!v.bust,fin:!!v.fin,after:v.bust?r:r-v.sum};
  s.shown=s.cfg.fast?s.cur.ds.length:0;s.in='';s.inR='';s.step='score';s.fb=null;s.t0=Date.now();clAnim();}
 let CL_T=null;
@@ -2817,9 +2824,9 @@ function vCaller(){const L=S.live,s=L.st;if(s.phase==='play'&&s.cur&&s.shown<s.c
   <div class="muted small" style="margin:10px 0;letter-spacing:2px;word-break:break-all">${s.log.join(' ')}</div>
   <button class="pri" style="width:100%;padding:16px;font-size:18px" onclick="clFinish()">Ergebnis speichern</button></div>`;}
  const c=s.cur,nm=clNames(s.cfg.dbl);const vis=c.ds.slice(0,s.shown);const all=s.shown>=c.ds.length;const f=s.fb;
- const sb=`<div class="row clsb" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">${[0,1].map(tm=>{const on=c.tm===tm;const who=s.cfg.dbl?(tm?'Bot 2 & 4':'Bot 1 & 3'):nm[tm];
+ const sb=`<div class="row clsb" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">${[0,1].map(tm=>{const on=c.tm===tm;const who=s.cfg.dbl?(tm?'Bot 2 & 4':'Bot 1 & 3'):nm[tm]+clTyp(s,tm);
   return `<div class="sp card" style="margin:0;padding:4px 8px;text-align:center;min-width:0;border-color:${on?'var(--accent)':'var(--line)'};opacity:${on?1:.65}"><div class="small" style="font-weight:800">${on?'🎯 ':''}${who}${s.cfg.bo>1?` · Legs ${s.legs[tm]}`:''}</div><div style="font-size:24px;font-weight:900;line-height:1.1">${tm===c.tm?c.before:s.rest[tm]}</div></div>`;}).join('')}</div>`;
- const thrower=`<div class="muted small" style="text-align:center;margin-bottom:2px">${s.cfg.dbl?`Am Wurf: <b style="color:var(--text)">${nm[c.who]}</b> · `:''}Rest vor der Aufnahme: <b style="color:var(--text)">${c.before}</b></div>`;
+ const thrower=`<div class="muted small" style="text-align:center;margin-bottom:2px">${s.cfg.dbl?`Am Wurf: <b style="color:var(--text)">${nm[c.who]}${clTyp(s,c.who)}</b> · `:''}Rest vor der Aufnahme: <b style="color:var(--text)">${c.before}</b></div>`;
  let panel;
  if(f){const brk=c.ds.map(clDn).join(' · ');
   panel=`<div class="card clfb" style="text-align:center;margin:0;padding:10px 12px;border-color:${f.ok?'var(--accent)':'var(--accent2)'}"><h3 style="margin:0 0 2px">${f.ok?'✅':f.restMiss?'🟡':'❌'} ${f.ok?(c.fin?'Game shot! 🎉':'Richtig!'):f.restMiss?'Punkte richtig – Rest falsch':'Leider falsch'}</h3>
