@@ -779,7 +779,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=66;
+const APPV=67;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -982,6 +982,12 @@ function botVisit(rest,out,inn,sig){const ds=[];let r=rest,inNow=inn,sum=0;
   if(nr<0||(out!=='single'&&nr===1)||(nr===0&&!okFin))return{ds,bust:true,sum:0,inn:inNow};
   sum+=d.v;r=nr;if(r===0)return{ds,fin:true,sum,darts:ds.length,inn:true};}
  return{ds,sum,inn:inNow};}
+/* Aufnahme so wählen, dass der Match-Average nah an der eingestellten Stärke bleibt (±5):
+   mehrere mögliche Aufnahmen auswürfeln und die nehmen, die den Schnitt am besten im Band hält */
+function botVisitT(rest,out,inn,sig,T,st){const pts=(st&&st.pts)||0,darts=(st&&st.darts)||0;let best=null,bs=1e9;
+ for(let k=0;k<12;k++){const v=botVisit(rest,out,inn,sig);const d=v.fin?v.darts:3,add=v.fin?rest:v.bust?0:v.sum;
+  const proj=(pts+add+T*4)/(darts+d+12)*3;const sc=Math.max(0,Math.abs(proj-T)-3);if(sc<bs){bs=sc;best=v;}if(sc===0)break;}
+ return best;}
 /* Streuung passend zum gewünschten Average finden (einmal je Stufe, dann gemerkt) */
 const BOT_SIG={20:36.0,30:26.5,40:20.0,50:15.8,60:13.2,70:11.3,80:9.0,90:7.5,100:6.4,110:5.4};
 function botSigma(avg){if(BOT_SIG[avg])return BOT_SIG[avg];let s0=1;const seed=()=>{s0=1;BOT_RNG=()=>{s0=(s0*16807)%2147483647;return s0/2147483647;};};
@@ -996,7 +1002,7 @@ function botStop(){clearTimeout(BOT.t);BOT.t=null;BOT.key=null;BOT.show=[];}
 function botTick(){if(WATCH||view!=='live'||!botCur()){if(!botCur())BOT.show=[];return;}
  const L=S.live,key=L.legsTotal.join()+'|'+L.hist.length+'|'+L.cur;if(BOT.key===key)return;botStop();BOT.key=key;
  const i=L.cur,id=L.players[i],sig=botSigma(botLv(id)),rest=L.scores[i],out=outOf(L,i),inn=!L.din||!L.inn||L.inn[i];
- const res=botVisit(rest,out,inn,sig);const live=L;let k=0;
+ const res=botVisitT(rest,out,inn,sig,botLv(id),L.st[i]);const live=L;let k=0;
  const step=()=>{if(S.live!==live||BOT.key!==key)return;
   if(k<res.ds.length){BOT.show.push(botName(res.ds[k]));k++;render();BOT.t=setTimeout(step,k<res.ds.length?650:900);return;}
   BOT.acting=true;try{if(res.fin){finishLeg(rest,res.darts);toast(`🤖 ${esc(U(id).nick)} checkt ${rest}!`);}else if(res.bust)visit(0,true);else visit(res.sum);}
