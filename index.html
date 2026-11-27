@@ -779,7 +779,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=65;
+const APPV=66;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -2731,23 +2731,32 @@ function boardSVG(darts,size,box){const P=(r,a)=>[(r*Math.cos(a*Math.PI/180)).to
   g+=sec(15.9,99,a1,a2,dk?'#1b1b1b':'#efe6cf')+sec(99,107,a1,a2,dk?'#d23b3b':'#1f8f4e')+sec(107,162,a1,a2,dk?'#1b1b1b':'#efe6cf')+sec(162,170,a1,a2,dk?'#d23b3b':'#1f8f4e');
   const[tx,ty]=P(184,90-i*18);g+=`<text x="${tx}" y="${ty}" style="font-size:17px;fill:#fff" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${n}</text>`;});
  g+=`<circle r="15.9" fill="#1f8f4e"/><circle r="6.35" fill="#d23b3b"/>`;
- const h=box?box.h:200,mr=Math.max(4.6,8*h/200);
+ const h=box?box.h:200,mr=Math.max(4.2,8*h/200);
+ if(box){const rc=Math.hypot(box.x,box.y);const rl=rc+h*.62<176?rc+h*.62:Math.max(22,rc-h*.62);BOT_ORDER.forEach((n,i)=>{const[tx,ty]=P(rl,90-i*18);if(Math.abs(tx-box.x)>h*.92||Math.abs(ty-box.y)>h*.92)return;
+  g+=`<text x="${tx}" y="${ty}" style="font-size:${(h*.11).toFixed(1)}px;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:${(h*.025).toFixed(2)}px;opacity:.9" font-weight="900" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${n}</text>`;});}
+ const pts0=(darts||[]).map(d=>[d.x||0,-(d.y||0)]);const ccx=pts0.length?pts0.reduce((a,p)=>a+p[0],0)/pts0.length:0,ccy=pts0.length?pts0.reduce((a,p)=>a+p[1],0)/pts0.length:0;
  g+=(darts||[]).map((d,k)=>{let x=d.x||0,y=-(d.y||0);const r=Math.hypot(x,y);if(r>194){x=x/r*194;y=y/r*194;}
-  return `<g><circle cx="${x}" cy="${y}" r="${mr}" fill="#ffd34d" stroke="#000" stroke-width="${mr*.28}"/><text x="${x}" y="${y}" style="font-size:${(mr*1.2).toFixed(2)}px;fill:#000" font-weight="900" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${k+1}</text></g>`;}).join('');
+  const dd=Math.hypot(x-ccx,y-ccy);const ang=dd>mr*.6?Math.atan2(y-ccy,x-ccx):[-40,-140,-90][k%3]*Math.PI/180,L=mr*2.7,lx=x+Math.cos(ang)*L,ly=y+Math.sin(ang)*L,tip=Math.max(1.1,mr*.26);
+  return `<g><line x1="${x}" y1="${y}" x2="${lx}" y2="${ly}" stroke="#ffd34d" stroke-width="${mr*.22}"/><circle cx="${lx}" cy="${ly}" r="${mr*.85}" fill="#ffd34d" stroke="#000" stroke-width="${mr*.2}"/><text x="${lx}" y="${ly}" style="font-size:${(mr*1.05).toFixed(2)}px;fill:#000" font-weight="900" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif">${k+1}</text><circle cx="${x}" cy="${y}" r="${tip*1.9}" fill="#000"/><circle cx="${x}" cy="${y}" r="${tip}" fill="#ffd34d"/></g>`;}).join('');
  const vb=box?`${box.x-h} ${box.y-h} ${2*h} ${2*h}`:'-200 -200 400 400';
  return `<svg viewBox="${vb}" style="width:${size};height:${size};display:block;margin:0 auto;border-radius:${box?'18px':'50%'}">${g}</svg>`;}
 let CL_ZOOM=localStorage.getItem('dc_clzoom')!=='0';
 function clBox(ds){if(!CL_ZOOM||!ds.length)return null;const pts=ds.map(d=>{let x=d.x||0,y=-(d.y||0);const r=Math.hypot(x,y);if(r>194){x=x/r*194;y=y/r*194;}return[x,y];});
  const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length,cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;const far=Math.max(...pts.map(p=>Math.hypot(p[0]-cx,p[1]-cy)));
- const h=Math.min(200,Math.max(85,far+50));return h>=170?null:{x:Math.max(-200+h,Math.min(200-h,cx)),y:Math.max(-200+h,Math.min(200-h,cy)),h};}
+ const h=Math.min(200,Math.max(62,far+40));return h>=170?null:{x:Math.max(-200+h,Math.min(200-h,cx)),y:Math.max(-200+h,Math.min(200-h,cy)),h};}
 let CL_SET={dbl:false,lv:60,bo:1,rest:false,fast:false};
 try{Object.assign(CL_SET,JSON.parse(localStorage.getItem('dc_callset')||'{}'));}catch(e){}
 function clNames(dbl){return dbl?['Bot 1','Bot 2','Bot 3','Bot 4']:['Bot A','Bot B'];}
 function clStart(){const L=S.live,s=L.st;Object.assign(s,{phase:'play',cfg:Object.assign({},CL_SET),sig:botSigma(CL_SET.lv),rest:[501,501],legs:[0,0],thr:0,legStart:0,q:0,ok:0,okR:0,qR:0,tsum:0,log:[],in:'',inR:'',step:'score',fb:null,shown:0});
  try{localStorage.setItem('dc_callset',JSON.stringify(CL_SET));}catch(e){}clVisit();save();render();}
+function clNudge(d){if(d.v===0&&Math.hypot(d.x,d.y)>170){const r=Math.hypot(d.x,d.y);if(r<174){const f=174/r;return Object.assign({},d,{x:d.x*f,y:d.y*f});}return d;}
+ const r0=Math.hypot(d.x,d.y);const B=[[0,6.35],[6.35,15.9],[15.9,99],[99,107],[107,162],[162,170]];const M=1.8;
+ let r=r0;for(const[lo,hi] of B)if(r0>=lo&&r0<=hi){r=Math.min(Math.max(r0,lo+(lo?M:0)),hi-M);break;}
+ let a=Math.atan2(d.y,d.x)*180/Math.PI;if(d.n!==25){const i=BOT_ORDER.indexOf(d.n);const c=90-i*18;let da=((a-c+540)%360)-180;const lim=9-Math.min(8,M/Math.max(r,1)*180/Math.PI);da=Math.max(-lim,Math.min(lim,da));a=c+da;}
+ const nd=Object.assign({},d,{x:Math.round(r*Math.cos(a*Math.PI/180)*10)/10,y:Math.round(r*Math.sin(a*Math.PI/180)*10)/10});const h=botHit(nd.x,nd.y);return h.v===d.v&&h.m===d.m&&h.n===d.n?nd:d;}
 function clTeam(s){return s.cfg.dbl?s.thr%2:s.thr;}
 function clVisit(){const s=S.live.st;const tm=clTeam(s);const r=s.rest[tm];const v=botVisit(r,'double',true,s.sig);
- s.cur={who:s.thr,tm,before:r,ds:v.ds.map(d=>({n:d.n,m:d.m,v:d.v,x:d.x,y:d.y})),sum:v.bust?0:v.sum,bust:!!v.bust,fin:!!v.fin,after:v.bust?r:r-v.sum};
+ s.cur={who:s.thr,tm,before:r,ds:v.ds.map(d=>clNudge({n:d.n,m:d.m,v:d.v,x:d.x,y:d.y})),sum:v.bust?0:v.sum,bust:!!v.bust,fin:!!v.fin,after:v.bust?r:r-v.sum};
  s.shown=s.cfg.fast?s.cur.ds.length:0;s.in='';s.inR='';s.step='score';s.fb=null;s.t0=Date.now();clAnim();}
 let CL_T=null;
 function clAnim(){clearTimeout(CL_T);const L=S.live;if(!L||L.ex!=='caller')return;const s=L.st;if(!s.cur||s.shown>=s.cur.ds.length)return;
