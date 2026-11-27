@@ -787,7 +787,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=71;
+const APPV=72;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -1023,6 +1023,14 @@ function botTick(){if(WATCH||view!=='live'||!botCur()){if(!botCur())BOT.show=[];
 function botLevelsHTML(){const cur=(setup.slots.find(sl=>isBot(sl.id))||{}).id;
  return `<label>🤖 Gegen den Dartbot</label><div class="chips">${BOT_LV.map(([v,l])=>`<button class="${cur==='bot:'+v?'on':''}" onclick="botPick(${v})">Ø ${v}<small style="display:block;font-size:11px;opacity:.75">${l}</small></button>`).join('')}${cur?`<button onclick="botPick(0)">✕ ohne Bot</button>`:''}</div>
  <p class="muted small" style="margin:6px 0 0">Der Bot wirft Pfeil für Pfeil auf ein echtes Board-Modell – mit Fehlwürfen, Busts und Checkouts passend zu seinem Average. Bot-Spiele zählen für dich in die Statistik.</p>`;}
+/* Doppel gegen zwei Bots: Team B (Spieler 3 + 4) wird mit Bots belegt */
+function dblBotHTML(){const b=setup.slots.slice(2,4);const cur=b.every(sl=>sl&&isBot(sl.id))?botLv(b[0].id):0;
+ return `<label>🤖 Gegner-Team: zwei Dartbots</label><div class="chips">${BOT_LV.map(([v,l])=>`<button class="${cur===v?'on':''}" onclick="dblBotPick(${v})">Ø ${v}<small style="display:block;font-size:11px;opacity:.75">${l}</small></button>`).join('')}${cur?`<button onclick="dblBotPick(0)">✕ ohne Bots</button>`:''}</div>
+ <p class="muted small" style="margin:6px 0 0">Ihr zwei seid Team A (Spieler 1 + 2), die Bots sind Team B. Die Bots werfen von selbst – Pfeil für Pfeil, wie beim Einzel gegen den Bot.</p>`;}
+function dblBotPick(v){while(setup.slots.length<4)setup.slots.push({id:null,label:'Gast'});
+ if(!v){[2,3].forEach(i=>{if(isBot(setup.slots[i].id))setup.slots[i]={id:null,label:'Gast'};});render();return;}
+ setup.slots.forEach((sl,i)=>{if(i<2&&isBot(sl.id))setup.slots[i]={id:null,label:'Gast'};});
+ setup.slots[2]={id:`bot:${v}:1`,label:'Bot'};setup.slots[3]={id:`bot:${v}:2`,label:'Bot'};render();}
 function botPick(v){const i=setup.slots.findIndex(sl=>isBot(sl.id));if(!v){if(i>=0)setup.slots.splice(i,1);render();return;}
  if(i>=0)setup.slots[i].id='bot:'+v;else{const g=setup.slots.findIndex((sl,j)=>j>0&&!sl.id);if(g>=0)setup.slots[g]={id:'bot:'+v,label:'Bot'};else if(setup.slots.length<4)setup.slots.push({id:'bot:'+v,label:'Bot'});else return toast('Maximal 4 Spieler');}render();}
 
@@ -3217,7 +3225,7 @@ function vPlay(){const self=me().role==='player';
  return `<div class="card"><label style="margin-top:0">Spieler</label>${slotsHTML('setup.slots',setup.slots,{allowGuest:true,fixedFirst:self,addLabel:self?'Gast dazunehmen':'Spieler hinzufügen'})}
  <p class="muted small" style="margin:8px 0 0">${self?'Allein spielen oder einen Gast dazunehmen – deine Werte landen in deiner Statistik.':'Standard ist Heim gegen Gast. Wer seine Statistik will, tippt auf den Platz und wählt sein Profil.'}</p>
  ${dblHTML()}
- ${setup.dbl?'':botLevelsHTML()}
+ ${setup.dbl?dblBotHTML():botLevelsHTML()}
  ${optsHTML(setup,'setup',true)}
  ${setup.dbl?'':hcHTML()}
  ${starterHTML()}
