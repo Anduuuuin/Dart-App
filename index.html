@@ -798,7 +798,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=74;
+const APPV=75;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -2761,19 +2761,27 @@ function vCoCalc(){const L=S.live,s=L.st;if(!s.task){ccStart();}const t=s.task,f
 
 
 
-function acCard(){const uid=trUid()||meId;const a=acGet(uid);const best=S.trainings.filter(x=>x.uid===uid&&x.ex==='allco').sort((x,y)=>x.val-y.val)[0];
- return `<div class="card" style="border-color:#2fbf7155;cursor:pointer" onclick="acOpen(trUid()||meId)"><div class="row"><b class="sp" style="font-size:18px">🎯 Alle Checkouts 2 – 170</b>${a&&!a.done&&(a.i||a.ms)?`<span class="badge y">⏸ ${a.i}/${AC_LIST.length}</span>`:best?`<span class="badge g">🏆 ${acTime(best.val*1000)}</span>`:''}</div>
- <div class="muted small" style="margin-top:4px">Jedes Checkout vom niedrigsten zum höchsten – mit Uhr. Pausieren und am nächsten Tag weitermachen, am Ende siehst du deine Gesamtzeit.</div></div>`;}
+function acCard(){const uid=trUid()||meId;const a=acGet(uid);const best=S.trainings.filter(x=>x.uid===uid&&x.ex==='allco').sort((x,y)=>x.val-y.val)[0],best3=S.trainings.filter(x=>x.uid===uid&&x.ex==='allco3').sort((x,y)=>y.val-x.val)[0];
+ return `<div class="card" style="border-color:#2fbf7155;cursor:pointer" onclick="acOpen(trUid()||meId)"><div class="row"><b class="sp" style="font-size:18px">🎯 Alle Checkouts 2 – 170</b>${a&&!a.done&&(a.i||a.ms)?`<span class="badge y">⏸ ${a.i}/${AC_LIST.length}</span>`:`${best?`<span class="badge g">🏆 ${acTime(best.val*1000)}</span>`:''}${best3?`<span class="badge g">🎯 ${best3.val}/${AC_LIST.length}</span>`:''}`}</div>
+ <div class="muted small" style="margin-top:4px">Jedes Checkout vom niedrigsten zum höchsten – mit Uhr. Wahlweise so viele Darts wie nötig oder nur 3 Darts pro Checkout. Pausieren und am nächsten Tag weitermachen, am Ende siehst du deine Zeit.</div></div>`;}
 /* ===================== Alle Checkouts 2–170 mit Uhr (pausierbar, über Tage) ===================== */
 let AC_L=null;Object.defineProperty(window,'AC_LIST',{get(){if(!AC_L){AC_L=[];for(let n=2;n<=170;n++)if(CO[n])AC_L.push(n);}return AC_L;}});
 const acTime=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0');};
 function acGet(uid){const u=S.users.find(x=>x.id===uid);if(u)return u.allco||null;try{return JSON.parse(localStorage.getItem('dc_allco_'+uid)||'null');}catch(e){return null;}}
 function acSet(uid,v){const u=S.users.find(x=>x.id===uid);if(u){if(v)u.allco=v;else delete u.allco;}else{try{v?localStorage.setItem('dc_allco_'+uid,JSON.stringify(v)):localStorage.removeItem('dc_allco_'+uid);}catch(e){}}save();}
 const acMs=a=>a.ms+(a.run?Date.now()-a.run:0);
-function acOpen(uid,planIdx){let a=acGet(uid);
- const go_=()=>{S.live={kind:'ex',ex:'allco',uid,planIdx,st:{}};save();go('live');};
- if(a&&a.i<AC_LIST.length){go_();return;}
- a={i:0,rest:AC_LIST[0],d:0,td:0,ms:0,run:null,per:[],start:Date.now(),hist:[]};acSet(uid,a);go_();}
+function acOpen(uid,planIdx,ex){let a=acGet(uid);
+ const go_=()=>{S.live={kind:'ex',ex:a.mode==='3'?'allco3':'allco',uid,planIdx,st:{}};save();go('live');};
+ if(a&&a.i<AC_LIST.length&&!a.done){go_();return;}
+ a={i:0,rest:AC_LIST[0],d:0,td:0,ms:0,run:null,per:[],start:Date.now(),hist:[],mode:ex==='allco3'?'3':'u',hit:0};acSet(uid,a);go_();}
+function acMode(m){const L=S.live,a=acGet(L.uid);if(a.i||a.ms)return;a.mode=m;L.ex=m==='3'?'allco3':'allco';acSet(L.uid,a);render();}
+function acHit(){const L=S.live,a=acGet(L.uid);if(!a.run)return toast('Erst ▶ Start / Weiter tippen');const need=(CO[a.rest]||[]).length||1;const opts=[1,2,3].filter(n=>n>=need);
+ const fin=n=>{a.hist.push({rest:a.rest,d:a.d,td:a.td,i:a.i,pl:a.per.length,hit:a.hit});a.hit=(a.hit||0)+1;acSet(L.uid,a);acDone(n);};
+ if(opts.length===1)return fin(opts[0]);window.__acFin=fin;
+ modal(`<h3>🎯 ${a.rest} gecheckt!</h3><p class="muted">Mit wie vielen Darts?</p><div class="row" style="gap:8px">${opts.map(n=>`<button class="pri sp" style="padding:18px 0;font-size:22px" onclick="closeModal();__acFin(${n})">${n}</button>`).join('')}</div><button class="ghost" style="width:100%;margin-top:10px" onclick="closeModal()">Zurück</button>`);}
+function acMiss(){const L=S.live,a=acGet(L.uid);if(!a.run)return toast('Erst ▶ Start / Weiter tippen');a.hist.push({rest:a.rest,d:a.d,td:a.td,i:a.i,pl:a.per.length,hit:a.hit});
+ const tgt=AC_LIST[a.i];a.td+=3;const now=acMs(a);a.per.push([tgt,3,now-(a.lastMs||0),1]);a.lastMs=now;a.i++;a.d=0;
+ if(a.i>=AC_LIST.length){a.ms=acMs(a);a.run=null;a.done=Date.now();}else a.rest=AC_LIST[a.i];acSet(L.uid,a);render();}
 function acPause(){const L=S.live;if(!L||L.ex!=='allco')return;const a=acGet(L.uid);if(!a||!a.run)return;a.ms+=Date.now()-a.run;a.run=null;acSet(L.uid,a);render();}
 function acGo(){const L=S.live;const a=acGet(L.uid);if(!a||a.run)return;a.run=Date.now();a.t0=a.t0||Date.now();acSet(L.uid,a);render();acTick();}
 let AC_T=null;function acTick(){clearInterval(AC_T);AC_T=setInterval(()=>{const L=S.live;const el=document.getElementById('actime');if(!L||L.ex!=='allco'||!el){clearInterval(AC_T);return;}const a=acGet(L.uid);if(a)el.textContent=acTime(acMs(a));},500);}
@@ -2795,11 +2803,17 @@ function acDone(n){const L=S.live,a=acGet(L.uid);const tgt=AC_LIST[a.i];a.d+=n;a
  if(a.i>=AC_LIST.length){a.ms=acMs(a);a.run=null;a.done=Date.now();acSet(L.uid,a);render();return;}
  a.rest=AC_LIST[a.i];acSet(L.uid,a);render();}
 function acUndo(silent){const L=S.live,a=acGet(L.uid);if(L.in){L.in='';render();return;}const h=a.hist.pop();if(!h){if(!silent)toast('Nichts zum Rückgängigmachen');return;}
- Object.assign(a,{rest:h.rest,d:h.d,td:h.td,i:h.i});a.per.length=h.pl;a.lastMs=a.per.reduce((s,p)=>s+p[2],0);acSet(L.uid,a);render();}
-function acFinish(){const L=S.live,a=acGet(L.uid);const sec=Math.round(a.ms/1000);const td=a.td;acSet(L.uid,null);finishEx(sec,{darts:td,time:sec,checkouts:AC_LIST.length});}
+ Object.assign(a,{rest:h.rest,d:h.d,td:h.td,i:h.i});if(h.hit!=null)a.hit=h.hit;a.per.length=h.pl;a.lastMs=a.per.reduce((s,p)=>s+p[2],0);acSet(L.uid,a);render();}
+function acFinish(){const L=S.live,a=acGet(L.uid);const sec=Math.round(a.ms/1000);const td=a.td;acSet(L.uid,null);if(a.mode==='3')finishEx(a.hit||0,{darts:td,time:sec,checkouts:AC_LIST.length});else finishEx(sec,{darts:td,time:sec,checkouts:AC_LIST.length});}
 let AC_HINT=false;
 function vAllco(){const L=S.live,a=acGet(L.uid);if(!a){S.live=null;return '';}const n=AC_LIST.length;
  const head=`<div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><b class="sp">🎯 Alle Checkouts</b><span class="muted small">${esc(U(L.uid).nick)}</span><button class="sm ghost" onclick="acLater()" title="Pausieren und später weitermachen">✕</button></div>`;
+ if(a.done&&a.mode==='3'){const miss=a.per.filter(p=>p[3]);const hit=a.hit||0;const zones=[[2,40],[41,80],[81,100],[101,130],[131,170]].map(([lo,hi])=>{const z=a.per.filter(p=>p[0]>=lo&&p[0]<=hi);return [lo+'–'+hi,z.filter(p=>!p[3]).length,z.length];});
+  return head+`<div class="card" style="text-align:center"><div style="font-size:46px">🏁</div><h2 style="margin:4px 0">${hit} von ${n} gecheckt</h2><div class="muted">${Math.round(hit/n*100)} % mit nur 3 Darts</div>
+  <div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${acTime(a.ms)}</div><div class="k">Gesamtzeit</div></div><div class="stat"><div class="v">${hit}</div><div class="k">gecheckt</div></div><div class="stat"><div class="v">${a.per.filter(p=>!p[3]&&p[1]<=2).length}</div><div class="k">mit 1–2 Darts</div></div></div>
+  <div class="sec">Quote nach Bereich</div><div style="display:grid;gap:6px;text-align:left">${zones.map(([l,h,t])=>`<div class="row" style="flex-wrap:nowrap"><span style="width:70px" class="small">${l}</span><div class="sp" style="height:10px;background:var(--panel2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${t?h/t*100:0}%;background:var(--accent)"></div></div><b class="small" style="width:56px;text-align:right">${h}/${t}</b></div>`).join('')}</div>
+  ${miss.length?`<div class="sec">Nicht geschafft (${miss.length})</div><div class="muted small" style="word-break:break-word">${miss.map(p=>p[0]).join(' · ')}</div>`:''}
+  <button class="pri" style="width:100%;margin-top:14px;padding:16px;font-size:18px" onclick="acFinish()">Ergebnis speichern</button></div>`;}
  if(a.done){const per=a.per.slice().sort((x,y)=>y[1]-x[1]);const avg=(a.td/n).toFixed(1);
   return head+`<div class="card" style="text-align:center"><div style="font-size:46px">🏆</div><h2 style="margin:4px 0">Alle ${n} Checkouts geschafft!</h2>
   <div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${acTime(a.ms)}</div><div class="k">Gesamtzeit</div></div><div class="stat"><div class="v">${a.td}</div><div class="k">Darts</div></div><div class="stat"><div class="v">${avg}</div><div class="k">Darts pro Checkout</div></div><div class="stat"><div class="v">${a.per.filter(p=>p[1]<=3).length}</div><div class="k">in einer Aufnahme</div></div></div>
@@ -2812,10 +2826,11 @@ function vAllco(){const L=S.live,a=acGet(L.uid);if(!a){S.live=null;return '';}co
  const big=`<div class="card" style="margin:0 0 8px;text-align:center;padding:10px"><div class="muted small">Ziel ${tgt}${a.d?` · bisher ${a.d} Darts`:''}</div><div style="font-size:min(17vh,96px);font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums">${a.rest}</div>
   <div class="small" style="min-height:1.3em;color:var(--gold)">${AC_HINT&&route?'💡 '+route:''}</div><button class="sm ghost" style="margin-top:4px" onclick="AC_HINT=!AC_HINT;render()">${AC_HINT?'Weg ausblenden':'💡 Weg zeigen'}</button></div>`;
  if(!run){if(run===false)clearInterval(AC_T);
-  return head+top+big+`<div class="card" style="text-align:center"><p class="muted" style="margin-top:0">${a.i||a.ms?'⏸ Pausiert – die Uhr steht.':'Die Uhr startet, sobald du auf Start tippst.'}</p>
+  return head+top+big+`<div class="card" style="text-align:center">${a.i||a.ms?'':`<label style="margin-top:0">Darts pro Checkout</label><div class="chips" style="justify-content:center;margin-bottom:10px"><button class="${a.mode!=='3'?'on':''}" onclick="acMode('u')">So viele wie nötig</button><button class="${a.mode==='3'?'on':''}" onclick="acMode('3')">Nur 3 Darts</button></div><p class="muted small" style="margin-top:0">${a.mode==='3'?'Eine Aufnahme pro Checkout – geschafft oder nicht, dann kommt das nächste. Am Ende: wie viele gecheckt + Zeit.':'Du wirfst, bis das Checkout sitzt. Am Ende: Gesamtzeit + Darts.'}</p>`}<p class="muted" style="margin-top:0">${a.i||a.ms?`⏸ Pausiert – die Uhr steht.${a.mode==='3'?' (Modus: nur 3 Darts)':''}`:'Die Uhr startet, sobald du auf Start tippst.'}</p>
   <button class="pri" style="width:100%;padding:18px;font-size:20px" onclick="acGo()">▶ ${a.i||a.ms?'Weiter':'Start'}</button>
   <div class="row" style="margin-top:10px"><button class="ghost sp" onclick="acLater()">Später weitermachen</button>${a.i||a.ms?`<button class="ghost sp" onclick="acReset()">↺ Neu anfangen</button>`:''}</div></div>`;}
  setTimeout(acTick,0);const inp=L.in||'';
+ if(a.mode==='3')return head+top+big+`<div class="card" style="margin:0;padding:10px"><div class="muted small" style="text-align:center;margin-bottom:8px">Eine Aufnahme · bisher ${a.hit||0} von ${a.i} gecheckt</div><div style="display:grid;gap:8px"><button class="pri" style="padding:22px 0;font-size:22px" onclick="acHit()">✓ Gecheckt</button><button class="red" style="padding:22px 0;font-size:22px" onclick="acMiss()">✗ Nicht geschafft</button></div><div class="row" style="margin-top:8px;gap:8px"><button class="ghost sp" onclick="acUndo()">↶ Zurück</button><button class="ghost sp" onclick="acPause()">⏸ Pause</button></div></div>`;
  return head+top+big+`<div class="card" style="margin:0;padding:10px"><div class="inbox" style="height:52px">${inp||'<span class="muted" style="font-size:18px">Punkte der Aufnahme</span>'}<button class="bksp" onclick="acKey('del')">⌫</button></div>
   <div class="pad" style="margin-top:8px">${[1,2,3,4,5,6,7,8,9].map(k=>`<button onclick="acKey('${k}')">${k}</button>`).join('')}<button onclick="acUndo()" style="font-size:15px">↶ Zurück</button><button onclick="acKey('0')">0</button><button class="pri" onclick="acKey('ok')">OK</button></div>
   <div class="row" style="margin-top:8px;gap:8px"><button class="red sp" onclick="acKey('bust')">Bust</button><button class="ghost sp" onclick="acPause()">⏸ Pause</button></div></div>`;}
@@ -3661,6 +3676,9 @@ Object.assign(EX,{
  allco:{name:'Alle Checkouts (2 – 170)',cat:'co',dur:60,sets:1,type:'allco',unit:'',better:'low',
   desc:'Jedes Checkout, das es gibt – von 2 bis 170, vom niedrigsten zum höchsten. Eine Uhr läuft mit. Du kannst jederzeit pausieren und z. B. am nächsten Tag weitermachen. Am Ende siehst du deine Gesamtzeit.',
   steps:['Du startest bei 2. Wirf, bis du das Checkout mit einem Doppel beendet hast – dann kommt das nächste.','Tippe nach jeder Aufnahme die Punkte ein. Überworfen? „Bust“ tippen, der Rest bleibt.','Ist es gecheckt, tippe die Punkte ein und wähle, mit wie vielen Darts.','⏸ Pause hält die Uhr an. Dein Stand bleibt gespeichert – auch auf einem anderen Gerät.','162 Checkouts insgesamt (159, 162, 163, 165, 166, 168 und 169 gehen nicht).']},
+ allco3:{name:'Alle Checkouts – nur 3 Darts',cat:'co',dur:45,sets:1,type:'allco',unit:'gecheckt',max:162,better:'high',
+  desc:'Wie „Alle Checkouts“, aber für jedes Checkout hast du nur eine Aufnahme (3 Darts). Geschafft oder nicht – danach kommt das nächste. Am Ende siehst du, wie viele du gecheckt hast und wie lange du gebraucht hast.',
+  steps:['Wirf eine Aufnahme auf das angezeigte Checkout.','Gecheckt? „✓ Gecheckt“ und die Dart-Zahl tippen. Nicht geschafft? „✗ Nicht geschafft“.','Pausieren geht jederzeit – auch bis zum nächsten Tag.']},
  cocalc:{name:'Checkout-Rechner',cat:'co',dur:5,sets:1,type:'cocalc',max:10,unit:'richtig',better:'high',
   desc:'Nur Kopfrechnen, kein Board nötig: Finde für jeden Rest einen Checkout-Weg mit Double Out – so schnell wie möglich.',
   steps:['Du bekommst 10 Aufgaben: einen Rest und wie viele Darts du noch hast.','Tippe deinen Weg ein – z. B. T20, T19, D12. Der letzte Dart muss ein Doppel oder das Bull sein.','Gibt es kein Finish, tippe „Kein Finish“ (z. B. bei 169 oder wenn die Darts nicht reichen).','Nach jeder Aufgabe siehst du, ob es stimmt, und den Profi-Weg. Ergebnis: richtige Antworten – die Zeit zählt als Bonus mit.']},
@@ -3723,7 +3741,7 @@ let trTab='play',exUser=null,openPlan='checkout';
 function trUid(){return me().role==='player'?meId:exUser;}
 function exRuns(uid,id){return S.trainings.filter(x=>x.uid===uid&&x.mode==='ex'&&x.ex===id).sort((a,b)=>a.date-b.date);}
 function exBest(uid,id){const t=exRuns(uid,id).filter(x=>x.complete!==false);if(!t.length)return null;const v=t.map(x=>x.val);return EX[id].better==='low'?Math.min(...v):Math.max(...v);}
-function exFmt(id,v,x){if(v==null)return'–';if(id==='allco')return acTime(v*1000)+(x&&x.darts?` · ${x.darts} Darts`:'');if(x&&x.complete===false)return'nicht beendet';return `${v}${EX[id].max?' / '+EX[id].max:''} ${EX[id].unit}`;}
+function exFmt(id,v,x){if(v==null)return'–';if(id==='allco3')return `${v} / ${AC_LIST.length} gecheckt`+(x&&x.time?` · ${acTime(x.time*1000)}`:'');if(id==='allco')return acTime(v*1000)+(x&&x.darts?` · ${x.darts} Darts`:'');if(x&&x.complete===false)return'nicht beendet';return `${v}${EX[id].max?' / '+EX[id].max:''} ${EX[id].unit}`;}
 
 /* --- Trainingsbereich mit Reitern --- */
 function vTrain(){const self=me().role==='player';
@@ -3752,7 +3770,7 @@ function vExDetail(id){const e=EX[id];if(!e){view='train';return vTrain();}const
  <button class="ghost" style="width:100%;margin-top:8px;color:var(--accent)" onclick="manualEx('${id}')">Ergebnis manuell eingeben</button>`:`<p class="muted">Wähle zuerst unter „Übungen“ aus, wer trainiert.</p>`}`;}
 
 /* --- Übung durchführen --- */
-function startEx(id,planIdx=null){const e=EX[id];const uid=planIdx!=null?S.planRun.uid:trUid();if(!uid)return toast('Erst Spieler wählen');if(e.type==='allco')return acOpen(uid,planIdx);
+function startEx(id,planIdx=null){const e=EX[id];const uid=planIdx!=null?S.planRun.uid:trUid();if(!uid)return toast('Erst Spieler wählen');if(e.type==='allco')return acOpen(uid,planIdx,id);
  if(e.type==='x01bot'){const ps=[uid,'bot:'+e.lv];whoStarts(ps,first=>{startX01(ps,501,{sets:false,bo:e.bo,setLegs:3},true,null,{out:'double',first});S.live.planEx={idx:planIdx,ex:id};save();});return;}
  const st={targets:{i:0,hits:0},hits:{v:0,hits:0},skill:{v:0,t:0,s:0,selT:null,selS:null},total:{sum:0,visits:[]},sprint:{rem:e.start,darts:0,visits:0},atc:{t:1,darts:0,dv:0},finlist:{n:e.from,ok:0},ladder:{n:e.from,rem:e.from,visits:0},streak:{n:e.from,rem:e.from,v:0,ok:0},tlist:{i:0,sum:0},visits:{v:0,sum:0,last:[]},catch:{i:0,v:0,rem:e.list?e.list[0]:0,pts:0,ok:0,darts:0},cogame:{cur:e.start,safe:e.start,rem:e.start,v:0,r:1,best:0,ok:0,log:[]},cocalc:{q:0,ok:0,task:null,pick:[],mult:1,t0:Date.now(),fb:null,log:[]},bull:{v:0,t:0,s:0,selT:null,selS:null},caller:{phase:'setup'}}[e.type];
  S.live={kind:'ex',ex:id,uid,st:JSON.parse(JSON.stringify(st)),hist:[],input:'',planIdx};save();go('live');}
