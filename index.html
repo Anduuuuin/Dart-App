@@ -798,7 +798,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=73;
+const APPV=74;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -2760,6 +2760,65 @@ function vCoCalc(){const L=S.live,s=L.st;if(!s.task){ccStart();}const t=s.task,f
   <div class="row" style="gap:6px;margin-top:10px"><button class="sp red" onclick="ccCheck(true)">🚫 Kein Finish</button><button class="sp pri" style="padding:14px" onclick="ccCheck(false)">✔ Prüfen</button></div></div>`;}
 
 
+
+function acCard(){const uid=trUid()||meId;const a=acGet(uid);const best=S.trainings.filter(x=>x.uid===uid&&x.ex==='allco').sort((x,y)=>x.val-y.val)[0];
+ return `<div class="card" style="border-color:#2fbf7155;cursor:pointer" onclick="acOpen(trUid()||meId)"><div class="row"><b class="sp" style="font-size:18px">🎯 Alle Checkouts 2 – 170</b>${a&&!a.done&&(a.i||a.ms)?`<span class="badge y">⏸ ${a.i}/${AC_LIST.length}</span>`:best?`<span class="badge g">🏆 ${acTime(best.val*1000)}</span>`:''}</div>
+ <div class="muted small" style="margin-top:4px">Jedes Checkout vom niedrigsten zum höchsten – mit Uhr. Pausieren und am nächsten Tag weitermachen, am Ende siehst du deine Gesamtzeit.</div></div>`;}
+/* ===================== Alle Checkouts 2–170 mit Uhr (pausierbar, über Tage) ===================== */
+let AC_L=null;Object.defineProperty(window,'AC_LIST',{get(){if(!AC_L){AC_L=[];for(let n=2;n<=170;n++)if(CO[n])AC_L.push(n);}return AC_L;}});
+const acTime=ms=>{const t=Math.round(ms/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0');};
+function acGet(uid){const u=S.users.find(x=>x.id===uid);if(u)return u.allco||null;try{return JSON.parse(localStorage.getItem('dc_allco_'+uid)||'null');}catch(e){return null;}}
+function acSet(uid,v){const u=S.users.find(x=>x.id===uid);if(u){if(v)u.allco=v;else delete u.allco;}else{try{v?localStorage.setItem('dc_allco_'+uid,JSON.stringify(v)):localStorage.removeItem('dc_allco_'+uid);}catch(e){}}save();}
+const acMs=a=>a.ms+(a.run?Date.now()-a.run:0);
+function acOpen(uid,planIdx){let a=acGet(uid);
+ const go_=()=>{S.live={kind:'ex',ex:'allco',uid,planIdx,st:{}};save();go('live');};
+ if(a&&a.i<AC_LIST.length){go_();return;}
+ a={i:0,rest:AC_LIST[0],d:0,td:0,ms:0,run:null,per:[],start:Date.now(),hist:[]};acSet(uid,a);go_();}
+function acPause(){const L=S.live;if(!L||L.ex!=='allco')return;const a=acGet(L.uid);if(!a||!a.run)return;a.ms+=Date.now()-a.run;a.run=null;acSet(L.uid,a);render();}
+function acGo(){const L=S.live;const a=acGet(L.uid);if(!a||a.run)return;a.run=Date.now();a.t0=a.t0||Date.now();acSet(L.uid,a);render();acTick();}
+let AC_T=null;function acTick(){clearInterval(AC_T);AC_T=setInterval(()=>{const L=S.live;const el=document.getElementById('actime');if(!L||L.ex!=='allco'||!el){clearInterval(AC_T);return;}const a=acGet(L.uid);if(a)el.textContent=acTime(acMs(a));},500);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)acPause();});
+function acLater(){acPause();S.live=null;save();toast('⏸ Gespeichert – du kannst jederzeit weitermachen');go('train');}
+function acReset(){const L=S.live;ask('Wirklich von vorne anfangen? Dein bisheriger Stand und die Zeit werden gelöscht.','Neu starten',()=>{acSet(L.uid,null);acOpen(L.uid,L.planIdx);},true);}
+function acKey(k){const L=S.live;const a=acGet(L.uid);if(!a.run)return toast('Erst ▶ Start / Weiter tippen');L.in=L.in||'';
+ if(k==='del'){L.in=L.in.slice(0,-1);render();return;}if(k==='bust'){acVisit(-1);return;}
+ if(k==='ok'){if(L.in==='')return toast('Erst Punkte eintippen');acVisit(+L.in);return;}if(L.in.length<3)L.in+=k;render();}
+function acVisit(v){const L=S.live,a=acGet(L.uid);L.in='';
+ if(v>180)return toast('Höchstens 180'),render();
+ a.hist.push({rest:a.rest,d:a.d,td:a.td,i:a.i,pl:a.per.length});if(a.hist.length>30)a.hist.shift();
+ if(v===a.rest&&v>0){const need=(CO[a.rest]||[]).length||1;const opts=[1,2,3].filter(n=>n>=need);
+  if(opts.length===1)return acDone(opts[0]);
+  modal(`<h3>🎯 ${a.rest} gecheckt!</h3><p class="muted">Mit wie vielen Darts in dieser Aufnahme?</p><div class="row" style="gap:8px">${opts.map(n=>`<button class="pri sp" style="padding:18px 0;font-size:22px" onclick="closeModal();acDone(${n})">${n}</button>`).join('')}</div><button class="ghost" style="width:100%;margin-top:10px" onclick="closeModal();S.live&&acUndo(true)">Zurück</button>`);acSet(L.uid,a);return;}
+ if(v<0||v>a.rest||a.rest-v===1){a.d+=3;a.td+=3;toast('Bust – Rest bleibt '+a.rest);}else{a.rest-=v;a.d+=3;a.td+=3;}
+ acSet(L.uid,a);render();}
+function acDone(n){const L=S.live,a=acGet(L.uid);const tgt=AC_LIST[a.i];a.d+=n;a.td+=n;const now=acMs(a);a.per.push([tgt,a.d,now-(a.lastMs||0)]);a.lastMs=now;a.i++;a.d=0;
+ if(a.i>=AC_LIST.length){a.ms=acMs(a);a.run=null;a.done=Date.now();acSet(L.uid,a);render();return;}
+ a.rest=AC_LIST[a.i];acSet(L.uid,a);render();}
+function acUndo(silent){const L=S.live,a=acGet(L.uid);if(L.in){L.in='';render();return;}const h=a.hist.pop();if(!h){if(!silent)toast('Nichts zum Rückgängigmachen');return;}
+ Object.assign(a,{rest:h.rest,d:h.d,td:h.td,i:h.i});a.per.length=h.pl;a.lastMs=a.per.reduce((s,p)=>s+p[2],0);acSet(L.uid,a);render();}
+function acFinish(){const L=S.live,a=acGet(L.uid);const sec=Math.round(a.ms/1000);const td=a.td;acSet(L.uid,null);finishEx(sec,{darts:td,time:sec,checkouts:AC_LIST.length});}
+let AC_HINT=false;
+function vAllco(){const L=S.live,a=acGet(L.uid);if(!a){S.live=null;return '';}const n=AC_LIST.length;
+ const head=`<div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><b class="sp">🎯 Alle Checkouts</b><span class="muted small">${esc(U(L.uid).nick)}</span><button class="sm ghost" onclick="acLater()" title="Pausieren und später weitermachen">✕</button></div>`;
+ if(a.done){const per=a.per.slice().sort((x,y)=>y[1]-x[1]);const avg=(a.td/n).toFixed(1);
+  return head+`<div class="card" style="text-align:center"><div style="font-size:46px">🏆</div><h2 style="margin:4px 0">Alle ${n} Checkouts geschafft!</h2>
+  <div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${acTime(a.ms)}</div><div class="k">Gesamtzeit</div></div><div class="stat"><div class="v">${a.td}</div><div class="k">Darts</div></div><div class="stat"><div class="v">${avg}</div><div class="k">Darts pro Checkout</div></div><div class="stat"><div class="v">${a.per.filter(p=>p[1]<=3).length}</div><div class="k">in einer Aufnahme</div></div></div>
+  <div class="sec">Am meisten Darts gebraucht</div><div class="chips" style="justify-content:center">${per.slice(0,8).map(p=>`<span class="badge">${p[0]}: ${p[1]} Darts</span>`).join('')}</div>
+  <button class="pri" style="width:100%;margin-top:14px;padding:16px;font-size:18px" onclick="acFinish()">Ergebnis speichern</button></div>`;}
+ const tgt=AC_LIST[a.i],pct=a.i/n*100,run=!!a.run;
+ const route=(CO[a.rest]||[]).join(' · ');
+ const top=`<div class="card" style="margin:0 0 8px;padding:10px 12px"><div class="row" style="flex-wrap:nowrap"><span class="small muted">Checkout <b style="color:var(--text)">${a.i+1}</b> von ${n}</span><span class="sp"></span><b id="actime" style="font-size:26px;font-variant-numeric:tabular-nums;color:${run?'var(--text)':'var(--gold)'}">${acTime(acMs(a))}</b></div>
+  <div style="height:6px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:var(--accent)"></div></div></div>`;
+ const big=`<div class="card" style="margin:0 0 8px;text-align:center;padding:10px"><div class="muted small">Ziel ${tgt}${a.d?` · bisher ${a.d} Darts`:''}</div><div style="font-size:min(17vh,96px);font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums">${a.rest}</div>
+  <div class="small" style="min-height:1.3em;color:var(--gold)">${AC_HINT&&route?'💡 '+route:''}</div><button class="sm ghost" style="margin-top:4px" onclick="AC_HINT=!AC_HINT;render()">${AC_HINT?'Weg ausblenden':'💡 Weg zeigen'}</button></div>`;
+ if(!run){if(run===false)clearInterval(AC_T);
+  return head+top+big+`<div class="card" style="text-align:center"><p class="muted" style="margin-top:0">${a.i||a.ms?'⏸ Pausiert – die Uhr steht.':'Die Uhr startet, sobald du auf Start tippst.'}</p>
+  <button class="pri" style="width:100%;padding:18px;font-size:20px" onclick="acGo()">▶ ${a.i||a.ms?'Weiter':'Start'}</button>
+  <div class="row" style="margin-top:10px"><button class="ghost sp" onclick="acLater()">Später weitermachen</button>${a.i||a.ms?`<button class="ghost sp" onclick="acReset()">↺ Neu anfangen</button>`:''}</div></div>`;}
+ setTimeout(acTick,0);const inp=L.in||'';
+ return head+top+big+`<div class="card" style="margin:0;padding:10px"><div class="inbox" style="height:52px">${inp||'<span class="muted" style="font-size:18px">Punkte der Aufnahme</span>'}<button class="bksp" onclick="acKey('del')">⌫</button></div>
+  <div class="pad" style="margin-top:8px">${[1,2,3,4,5,6,7,8,9].map(k=>`<button onclick="acKey('${k}')">${k}</button>`).join('')}<button onclick="acUndo()" style="font-size:15px">↶ Zurück</button><button onclick="acKey('0')">0</button><button class="pri" onclick="acKey('ok')">OK</button></div>
+  <div class="row" style="margin-top:8px;gap:8px"><button class="red sp" onclick="acKey('bust')">Bust</button><button class="ghost sp" onclick="acPause()">⏸ Pause</button></div></div>`;}
 /* ===================== Caller-Training: Bots spielen, du sagst an ===================== */
 function boardSVG(darts,size,box){const P=(r,a)=>[(r*Math.cos(a*Math.PI/180)).toFixed(2),(-r*Math.sin(a*Math.PI/180)).toFixed(2)];
  const sec=(r1,r2,a1,a2,f)=>{const[x1,y1]=P(r2,a1),[x2,y2]=P(r2,a2),[x3,y3]=P(r1,a2),[x4,y4]=P(r1,a1);return `<path d="M${x1},${y1} A${r2},${r2} 0 0,1 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 0,0 ${x4},${y4}Z" fill="${f}"/>`;};
@@ -3425,7 +3484,7 @@ function legRestore(){const L=S.live;let o;try{o=JSON.parse(L.legUndo);}catch(e)
 function matchRestore(gid){if(!LAST_SNAP)return;const o=JSON.parse(LAST_SNAP);S.games=S.games.filter(g=>g.id!==gid);
  if(o.planEx&&o.planEx.idx!=null&&S.planRun&&S.planRun.items[o.planEx.idx])S.planRun.items[o.planEx.idx].done=Math.max(0,S.planRun.items[o.planEx.idx].done-1);
  S.live=Object.assign(o,{input:''});LAST_SNAP=null;closeModal();save();go('live');toast('↶ Letztes Leg zurückgenommen – Checkout neu eintragen');}
-function leaveLive(){if(S.live&&S.live.online)return onlLeave();const wasTr=S.live&&S.live.kind!=='x01';ask('Spiel abbrechen? Der Spielstand geht verloren.','Abbrechen bestätigen',()=>{const t=S.live?.tref;S.live=null;save();t?.board?go('board',t.board):t?go('tourview',t.tid):go(wasTr?(S.planRun?'planrun':'train'):me().role==='player'?'home':'play');},true);}
+function leaveLive(){if(S.live&&S.live.online)return onlLeave();if(S.live&&S.live.ex==='allco')return acLater();const wasTr=S.live&&S.live.kind!=='x01';ask('Spiel abbrechen? Der Spielstand geht verloren.','Abbrechen bestätigen',()=>{const t=S.live?.tref;S.live=null;save();t?.board?go('board',t.board):t?go('tourview',t.tid):go(wasTr?(S.planRun?'planrun':'train'):me().role==='player'?'home':'play');},true);}
 
 /* ===================== Training ===================== */
 let trUsers=[];
@@ -3599,6 +3658,9 @@ Object.assign(EX,{
  caller:{name:'Caller-Training',cat:'call',dur:10,sets:1,type:'caller',unit:'% richtig',better:'high',
   desc:'Bots spielen 501 gegeneinander – du bist der Caller: Du siehst auf dem Board, wo die Pfeile stecken, und sagst die Aufnahme an. Kein Board nötig.',
   steps:['Wähle Einzel (2 Bots) oder Doppel (4 Bots), die Stärke der Bots und wie viele Legs.','Die drei Pfeile erscheinen nacheinander auf dem Board. Tippe die Punkte der Aufnahme ein – bei „Bust“ oder keinem Treffer die 0.','Auf Wunsch sagst du zusätzlich den Rest an („You require …“).','Bei einem Fehler siehst du sofort, was richtig gewesen wäre. Ergebnis: Anteil richtiger Ansagen und deine Zeit pro Ansage.']},
+ allco:{name:'Alle Checkouts (2 – 170)',cat:'co',dur:60,sets:1,type:'allco',unit:'',better:'low',
+  desc:'Jedes Checkout, das es gibt – von 2 bis 170, vom niedrigsten zum höchsten. Eine Uhr läuft mit. Du kannst jederzeit pausieren und z. B. am nächsten Tag weitermachen. Am Ende siehst du deine Gesamtzeit.',
+  steps:['Du startest bei 2. Wirf, bis du das Checkout mit einem Doppel beendet hast – dann kommt das nächste.','Tippe nach jeder Aufnahme die Punkte ein. Überworfen? „Bust“ tippen, der Rest bleibt.','Ist es gecheckt, tippe die Punkte ein und wähle, mit wie vielen Darts.','⏸ Pause hält die Uhr an. Dein Stand bleibt gespeichert – auch auf einem anderen Gerät.','162 Checkouts insgesamt (159, 162, 163, 165, 166, 168 und 169 gehen nicht).']},
  cocalc:{name:'Checkout-Rechner',cat:'co',dur:5,sets:1,type:'cocalc',max:10,unit:'richtig',better:'high',
   desc:'Nur Kopfrechnen, kein Board nötig: Finde für jeden Rest einen Checkout-Weg mit Double Out – so schnell wie möglich.',
   steps:['Du bekommst 10 Aufgaben: einen Rest und wie viele Darts du noch hast.','Tippe deinen Weg ein – z. B. T20, T19, D12. Der letzte Dart muss ein Doppel oder das Bull sein.','Gibt es kein Finish, tippe „Kein Finish“ (z. B. bei 169 oder wenn die Darts nicht reichen).','Nach jeder Aufgabe siehst du, ob es stimmt, und den Profi-Weg. Ergebnis: richtige Antworten – die Zeit zählt als Bonus mit.']},
@@ -3661,14 +3723,15 @@ let trTab='play',exUser=null,openPlan='checkout';
 function trUid(){return me().role==='player'?meId:exUser;}
 function exRuns(uid,id){return S.trainings.filter(x=>x.uid===uid&&x.mode==='ex'&&x.ex===id).sort((a,b)=>a.date-b.date);}
 function exBest(uid,id){const t=exRuns(uid,id).filter(x=>x.complete!==false);if(!t.length)return null;const v=t.map(x=>x.val);return EX[id].better==='low'?Math.min(...v):Math.max(...v);}
-function exFmt(id,v,x){if(v==null)return'–';if(x&&x.complete===false)return'nicht beendet';return `${v}${EX[id].max?' / '+EX[id].max:''} ${EX[id].unit}`;}
+function exFmt(id,v,x){if(v==null)return'–';if(id==='allco')return acTime(v*1000)+(x&&x.darts?` · ${x.darts} Darts`:'');if(x&&x.complete===false)return'nicht beendet';return `${v}${EX[id].max?' / '+EX[id].max:''} ${EX[id].unit}`;}
 
 /* --- Trainingsbereich mit Reitern --- */
 function vTrain(){const self=me().role==='player';
  if(!['play','games','mg','ex','plans'].includes(trTab))trTab='play';
  const tabsH=`<div class="ph"><h1>Training</h1><p>${{play:'X01 frei gespielt – von 170 bis 1001',mg:'Sport-, Party- und Taktikspiele für 1–8 Spieler',games:'Spielerische Trainingsmodi, auch mit mehreren Spielern',ex:'Gezielte Übungen mit Anleitung und Rekorden',plans:'Mehrere Übungen am Stück mit Stoppuhr'}[trTab]}</p></div><div class="seg">${[['play','🎯 Spielen'],['games','🕐 Spiele'],['mg','🎲 Minispiele'],['ex','📋 Übungen'],['plans','🗂️ Pläne']].map(([k,l])=>`<button class="${trTab===k?'on':''}" onclick="trTab='${k}';render()">${l}</button>`).join('')}</div>`;
- const run=S.planRun?`<div class="banner"><div class="row"><span class="sp">▶ Laufender Plan: <b>${esc(S.planRun.name)}</b> (${esc(U(S.planRun.uid).nick)})</span><button class="sm pri" onclick="go('planrun')">Fortsetzen</button></div></div>`:'';
- if(trTab==='games')return `${tabsH}${run}${vTrainGames()}`;if(trTab==='play')return `${tabsH}${run}${vPlay()}`;if(trTab==='mg')return `${tabsH}${run}${vMGList()}`;
+ const acr=(()=>{const a=acGet(meId);return a&&!a.done&&(a.i||a.ms)?`<div class="banner"><div class="row"><span class="sp">⏸ <b>Alle Checkouts</b>: ${a.i} von ${AC_LIST.length} · ${acTime(acMs(a))}</span><button class="sm pri" onclick="acOpen(meId)">Weitermachen</button></div></div>`:'';})();
+ const run=acr+(S.planRun?`<div class="banner"><div class="row"><span class="sp">▶ Laufender Plan: <b>${esc(S.planRun.name)}</b> (${esc(U(S.planRun.uid).nick)})</span><button class="sm pri" onclick="go('planrun')">Fortsetzen</button></div></div>`:'');
+ if(trTab==='games')return `${tabsH}${run}${acCard()}${vTrainGames()}`;if(trTab==='play')return `${tabsH}${run}${vPlay()}`;if(trTab==='mg')return `${tabsH}${run}${vMGList()}`;
  const pick=!self?`<div class="card"><label style="margin-top:0">Wer trainiert?</label><div class="slots"><div class="slot ${exUser?'':'guest'}" onclick="openPicker({title:'Wer trainiert?',exclude:[],onPick:id=>{exUser=id;}})">${AV(exUser?U(exUser):{nick:'?',guest:true},40)}<div class="who"><b>${exUser?esc(U(exUser).nick):'Profil wählen'}</b><small>${exUser?'antippen zum Wechseln':'Übungen werden im Profil gespeichert'}</small></div></div></div></div>`:'';
  return `${tabsH}${run}${pick}${trTab==='ex'?vExList():vPlans()}`;}
 let exCat='all';
@@ -3689,7 +3752,7 @@ function vExDetail(id){const e=EX[id];if(!e){view='train';return vTrain();}const
  <button class="ghost" style="width:100%;margin-top:8px;color:var(--accent)" onclick="manualEx('${id}')">Ergebnis manuell eingeben</button>`:`<p class="muted">Wähle zuerst unter „Übungen“ aus, wer trainiert.</p>`}`;}
 
 /* --- Übung durchführen --- */
-function startEx(id,planIdx=null){const e=EX[id];const uid=planIdx!=null?S.planRun.uid:trUid();if(!uid)return toast('Erst Spieler wählen');
+function startEx(id,planIdx=null){const e=EX[id];const uid=planIdx!=null?S.planRun.uid:trUid();if(!uid)return toast('Erst Spieler wählen');if(e.type==='allco')return acOpen(uid,planIdx);
  if(e.type==='x01bot'){const ps=[uid,'bot:'+e.lv];whoStarts(ps,first=>{startX01(ps,501,{sets:false,bo:e.bo,setLegs:3},true,null,{out:'double',first});S.live.planEx={idx:planIdx,ex:id};save();});return;}
  const st={targets:{i:0,hits:0},hits:{v:0,hits:0},skill:{v:0,t:0,s:0,selT:null,selS:null},total:{sum:0,visits:[]},sprint:{rem:e.start,darts:0,visits:0},atc:{t:1,darts:0,dv:0},finlist:{n:e.from,ok:0},ladder:{n:e.from,rem:e.from,visits:0},streak:{n:e.from,rem:e.from,v:0,ok:0},tlist:{i:0,sum:0},visits:{v:0,sum:0,last:[]},catch:{i:0,v:0,rem:e.list?e.list[0]:0,pts:0,ok:0,darts:0},cogame:{cur:e.start,safe:e.start,rem:e.start,v:0,r:1,best:0,ok:0,log:[]},cocalc:{q:0,ok:0,task:null,pick:[],mult:1,t0:Date.now(),fb:null,log:[]},bull:{v:0,t:0,s:0,selT:null,selS:null},caller:{phase:'setup'}}[e.type];
  S.live={kind:'ex',ex:id,uid,st:JSON.parse(JSON.stringify(st)),hist:[],input:'',planIdx};save();go('live');}
@@ -3699,7 +3762,7 @@ function padH(){return `<div class="inbox">${S.live.input||'<span class="muted" 
 const bigBtns=(fn,labels)=>`<div class="row">${labels.map(([v,l,c])=>`<button class="${c||'pri'} sp" style="padding:22px 0;font-size:22px" onclick="${fn}(${v})">${l}</button>`).join('')}</div>`;
 const undoBtn=()=>`<button class="ghost sm" style="margin-top:12px" onclick="exUndo()">↶ Rückgängig</button>`;
 const prog=(a,b)=>`<div style="height:10px;background:var(--panel2);border-radius:99px;margin:12px 0;overflow:hidden"><div style="height:100%;width:${Math.min(100,a/b*100)}%;background:var(--accent)"></div></div>`;
-function vEx(){const L=S.live,e=EX[L.ex],s=L.st;let body='';if(e.type==='cocalc')return vCoCalc();if(e.type==='caller')return vCaller();
+function vEx(){const L=S.live,e=EX[L.ex],s=L.st;let body='';if(e.type==='cocalc')return vCoCalc();if(e.type==='caller')return vCaller();if(e.type==='allco')return vAllco();
  const head=`<div class="muted" style="text-align:center">${AV(U(L.uid))} <b style="color:var(--text)">${esc(U(L.uid).nick)}</b> · ${e.name}${L.planIdx!=null?` · <span style="color:var(--gold)">${esc(S.planRun.name)}</span>`:''}</div>`;
  const big=(lab,sub)=>`<div class="muted" style="margin-top:14px;text-align:center">${sub}</div><div class="big-target">${lab}</div>`;
  const hitBtns=fn=>bigBtns(fn,[[0,'0','red'],[1,'1'],[2,'2'],[3,'3']]);
