@@ -783,7 +783,7 @@ function vWatchAll(){const live=liveScreens();const used=new Set(live.map(([,x])
  const tiles=live.map(([k,x])=>[wtBoard(x)||99,wtTile(k,x)]);
  if(activeTours().length)rng(boardsN()).map(i=>i+1).forEach(b=>{if(used.has(b))return;const m=boardMatch(b);if(m)tiles.push([b,`<div class="wt-tile wt-wait"><div class="wt-hd"><span class="wt-b">Board ${b}</span><span class="sp">${esc(m.t.name)}</span><span class="badge y">gleich</span></div><div class="wt-other"><div class="wt-g">${esc(U(m.m.a).nick)}<div class="muted" style="font-size:.5em;margin:6px 0">gegen</div>${esc(U(m.m.b).nick)}</div><div class="muted">wartet auf Start</div></div></div>`]);});
  tiles.sort((a,b)=>a[0]-b[0]);const n=tiles.length;const cols=n<=1?1:n<=4?2:3;
- const queue=activeTours().flatMap(t=>t.matches.filter(m=>playable(m)&&!m.board).map(m=>({t,m}))).slice(0,4);
+ const queue=activeTours().flatMap(t=>t.matches.filter(m=>playable(m)&&!m.board).map(m=>({t,m}))).sort((x,y)=>prio(x.m)-prio(y.m)).slice(0,4);
  const res=S.tournaments.flatMap(t=>t.matches.filter(m=>m.winner&&m.at&&real(m.a)&&real(m.b)).map(m=>({t,m}))).sort((a,b)=>b.m.at-a.m.at).slice(0,4);
  const foot=(queue.length||res.length)?`<div class="wt-foot">${res.length?`<div><b>Letzte Ergebnisse</b> ${res.map(({m})=>`<span>${esc(U(m.a).nick)} <b>${m.la??''}:${m.lb??''}</b> ${esc(U(m.b).nick)}</span>`).join('')}</div>`:''}${queue.length?`<div><b>Als Nächstes</b> ${queue.map(({m})=>`<span>${esc(U(m.a).nick)} – ${esc(U(m.b).nick)}</span>`).join('')}</div>`:''}</div>`:'';
  return `<button class="watchx" onclick="watchExit()" title="Anzeige beenden">✕</button><div class="wt-all">
@@ -798,7 +798,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=77;
+const APPV=78;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -4304,7 +4304,7 @@ function leagueView(t){const tb=leagueTable(t);const cd=curDay(t);
  return h;}
 /* --- Boards automatisch zuteilen --- */
 function activeTours(){return S.tournaments.filter(t=>t.status!=='done').sort((a,b)=>a.created-b.created);}
-function prio(m){return m.br==='GF'?999:m.br==='L'?m.r:m.br==='W'?m.r*2+1:m.r;}
+function prio(m){if(m.pri)return -1e13+m.pri;return m.br==='GF'?999:m.br==='L'?m.r:m.br==='W'?m.r*2+1:m.r;}
 /* Spiele, die gerade irgendwo laufen (dieses Gerät oder ein Board-Tablet) */
 function liveMids(){const s=new Set();if(S.live&&S.live.tref)s.add(S.live.tref.mid);Object.values(S.screens||{}).forEach(x=>{if(x&&x.live&&x.live.tref&&Date.now()-(x.at||0)<30*60000)s.add(x.live.tref.mid);});return s;}
 function assignAll(){const occ=new Set(),busy=new Set();let ch=false;
@@ -4314,7 +4314,7 @@ function assignAll(){const occ=new Set(),busy=new Set();let ch=false;
  asg.forEach(m=>{const dup=(real(m.a)&&seen.has(m.a))||(real(m.b)&&seen.has(m.b))||bseen.has(m.board);if(dup&&!lm.has(m.id)){m.board=null;ch=true;return;}seen.add(m.a);seen.add(m.b);bseen.add(m.board);});
  activeTours().forEach(t=>t.matches.forEach(m=>{if(m.board&&!m.winner){occ.add(m.board);busy.add(m.a);busy.add(m.b);}}));
  lm.forEach(id=>activeTours().forEach(t=>{const m=t.matches.find(x=>x.id===id);if(m&&!m.winner){busy.add(m.a);busy.add(m.b);}}));
- activeTours().forEach(t=>t.matches.filter(m=>playable(m)&&!m.board&&(t.mode!=='league'||m.r===curDay(t))).sort((a,b)=>prio(a)-prio(b)).forEach(m=>{
+ activeTours().forEach(t=>t.matches.filter(m=>playable(m)&&!m.board&&(t.mode!=='league'||m.r===curDay(t)||m.pri)).sort((a,b)=>prio(a)-prio(b)).forEach(m=>{
   if(busy.has(m.a)||busy.has(m.b))return;const b=t.boards.find(x=>x<=boardsN()&&!occ.has(x));if(b==null)return;
   m.board=b;occ.add(b);busy.add(m.a);busy.add(m.b);ch=true;}));return ch;}
 
@@ -4327,7 +4327,23 @@ function matchHTML(t,m){if(!real(m.a)&&!real(m.b))return'';if(m.bye&&!real(m.a)&
  return `<div class="match"${gm?` style="cursor:pointer" title="Spiel-Details ansehen" onclick="gameDetail('${gm.id}')"`:''}>${playable(m)?`<div class="row small" style="margin-bottom:4px">${m.board?`<span class="badge g">Board ${m.board}</span>`:t.mode==='league'&&m.r!==curDay(t)?`<span class="badge">geplant</span>`:`<span class="badge">wartet auf Board</span>`}<span class="sp"></span><span class="muted">${fmtShort(fmtOf(t,m))}</span></div>`:m.winner==='DRAW'?`<div class="small" style="margin-bottom:4px"><span class="badge y">🤝 Unentschieden</span></div>`:m.wo?`<div class="small" style="margin-bottom:4px"><span class="badge">🏳️ kampflos</span></div>`:''}
  <div class="pl ${cls(m.a)}"><span>${nm(m.a)}</span><b>${m.winner&&!m.bye?m.la:''}</b></div>
  <div class="pl ${cls(m.b)}"><span>${nm(m.b)}</span><b>${m.winner&&!m.bye?m.lb:''}</b></div>${gm?'<div class="muted small" style="text-align:right;margin-top:2px">📊 Details ›</div>':''}
- ${canPlay(m)||(isStaff()&&playable(m))?`<div class="row" style="margin-top:6px">${canPlay(m)?`<button class="pri sm sp" onclick="playMatch('${t.id}','${m.id}')">▶ Spielen</button>`:''}${isStaff()?`<button class="sm" onclick="manualRes('${t.id}','${m.id}')" title="Ergebnis von Hand eintragen">✎ Ergebnis</button>`:''}</div>`:''}</div>`;}
+ ${canPlay(m)||(isStaff()&&playable(m))?`<div class="row" style="margin-top:6px">${canPlay(m)?`<button class="pri sm sp" onclick="playMatch('${t.id}','${m.id}')">▶ Spielen</button>`:''}${isStaff()&&!m.board&&real(m.a)&&real(m.b)?`<button class="sm ghost" onclick="pullDlg('${t.id}','${m.id}')" title="Spiel vorziehen">⏩ Vorziehen</button>`:''}${isStaff()?`<button class="sm" onclick="manualRes('${t.id}','${m.id}')" title="Ergebnis von Hand eintragen">✎ Ergebnis</button>`:''}</div>`:''}</div>`;}
+/* Spiel vorziehen: auf ein bestimmtes Board legen oder als nächstes einreihen */
+function pullDlg(tid,mid){const t=S.tournaments.find(x=>x.id===tid),m=t&&t.matches.find(x=>x.id===mid);if(!m||!playable(m))return;const lm=liveMids();
+ const where={};activeTours().forEach(tt=>tt.matches.forEach(x=>{if(x.board&&!x.winner&&x!==m)[x.a,x.b].forEach(p=>{if(p===m.a||p===m.b)where[p]={b:x.board,live:lm.has(x.id)};});}));
+ const busy=Object.entries(where);
+ const boards=t.boards.filter(b=>b<=boardsN()).map(b=>{const bm=boardMatch(b);const live=bm&&lm.has(bm.m.id);return{b,bm,live};});
+ const can=b=>!b.live&&!busy.some(([,w])=>w.live||w.b!==b.b);
+ modal(`<h3>⏩ Spiel vorziehen</h3><p style="margin:0 0 10px"><b>${esc(U(m.a).nick)}</b> gegen <b>${esc(U(m.b).nick)}</b></p>
+ ${busy.length?`<div class="banner" style="border-color:#f2c14e88">${busy.map(([p,w])=>`${esc(U(p).nick)} ${w.live?'spielt gerade':'ist eingeteilt'} an Board ${w.b}`).join(' · ')}${busy.some(([,w])=>!w.live)?'<div class="muted small" style="margin-top:4px">Legst du das Spiel auf dieses Board, rutscht das andere Spiel wieder in die Warteschlange.</div>':''}</div>`:''}
+ <label>Auf welches Board?</label><div style="display:grid;gap:8px">${boards.map(x=>`<button class="${can(x)?(x.bm?'ghost':'pri'):'ghost'}" ${can(x)?`onclick="pullTo('${tid}','${mid}',${x.b})"`:'disabled'} style="text-align:left;padding:12px 14px">🎯 <b>Board ${x.b}</b> – ${x.live?'läuft gerade':x.bm?`statt ${esc(U(x.bm.m.a).nick)} – ${esc(U(x.bm.m.b).nick)} (das wartet dann wieder)`:'frei'}</button>`).join('')}</div>
+ <button class="ghost" style="width:100%;margin-top:12px" onclick="pullNext('${tid}','${mid}')">⏫ Als nächstes Spiel einreihen</button><p class="muted small" style="margin:4px 0 0">Kommt aufs nächste freie Board, sobald beide Spieler frei sind.</p>
+ <button class="ghost" style="width:100%;margin-top:10px" onclick="closeModal()">Abbrechen</button>`);}
+function pullTo(tid,mid,b){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);const lm=liveMids();
+ const bm=boardMatch(b);if(bm&&lm.has(bm.m.id))return toast('Auf Board '+b+' läuft gerade ein Spiel');
+ activeTours().forEach(tt=>tt.matches.forEach(x=>{if(x!==m&&x.board&&!x.winner&&!lm.has(x.id)&&(x.board===b||x.a===m.a||x.b===m.a||x.a===m.b||x.b===m.b)){x.board=null;x.pri=Date.now()-1;}}));
+ m.board=b;m.pri=null;assignAll();save();closeModal();render();toast(`⏩ ${U(m.a).nick} – ${U(m.b).nick} jetzt an Board ${b}`);}
+function pullNext(tid,mid){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);m.pri=Date.now();assignAll();save();closeModal();render();toast(m.board?`⏩ Jetzt an Board ${m.board}`:'⏫ Als nächstes eingereiht');}
 function bracketHTML(t,br,rounds,nameFn){return `<div class="bracket">${rounds.map(r=>{const inner=t.matches.filter(m=>m.br===br&&m.r===r).sort((a,b)=>a.s-b.s).map(m=>matchHTML(t,m)).join('');
  return inner?`<div class="round"><div class="muted small" style="text-align:center">${nameFn(r)}</div>${inner}</div>`:'';}).join('')}</div>`;}
 function rName(t,r){const left=t.rounds-r;return left===1?'Finale':left===2?'Halbfinale':left===3?'Viertelfinale':left===4?'Achtelfinale':'Runde '+(r+1);}
