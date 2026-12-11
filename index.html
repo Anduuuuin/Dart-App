@@ -664,7 +664,7 @@ async function syPush(){for(let round=0;round<6;round++){
  syStore();if(!conf)break;saveLocal();syRender();}
  SY.force=false;}
 async function syRun(){if(!SY.on||!SY.key||S.demo)return;if(SY.busy){SY.again=true;return;}SY.busy=true;
- try{if(!SY.ready)await syInit();else await syPull();await syPush();SY.ok=true;SY.err='';}
+ try{if(!SY.ready)await syInit();else await syPull();if(isStaff()&&activeTours().length&&assignAll())save();await syPush();SY.ok=true;SY.err='';}
  catch(e){SY.ok=false;SY.err=e.message||String(e);if(e.auth){SY.key='';SY.rev=0;SY.base={};SY.ready=false;try{localStorage.removeItem('dc_clubkey');}catch(_){}render();}
   if(e.safety){S=syRebuild();saveLocal();SY.ok=true;syRender();toast('⚠️ Auf diesem Gerät fehlten plötzlich fast alle Daten – der Stand vom Vereinsserver wurde wiederhergestellt.',6000);}}
  finally{SY.busy=false;SY.last=Date.now();syBadge();if(SY.again){SY.again=false;setTimeout(syRun,50);}}}
@@ -798,7 +798,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=76;
+const APPV=77;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -4305,11 +4305,18 @@ function leagueView(t){const tb=leagueTable(t);const cd=curDay(t);
 /* --- Boards automatisch zuteilen --- */
 function activeTours(){return S.tournaments.filter(t=>t.status!=='done').sort((a,b)=>a.created-b.created);}
 function prio(m){return m.br==='GF'?999:m.br==='L'?m.r:m.br==='W'?m.r*2+1:m.r;}
-function assignAll(){const occ=new Set(),busy=new Set();
+/* Spiele, die gerade irgendwo laufen (dieses Gerät oder ein Board-Tablet) */
+function liveMids(){const s=new Set();if(S.live&&S.live.tref)s.add(S.live.tref.mid);Object.values(S.screens||{}).forEach(x=>{if(x&&x.live&&x.live.tref&&Date.now()-(x.at||0)<30*60000)s.add(x.live.tref.mid);});return s;}
+function assignAll(){const occ=new Set(),busy=new Set();let ch=false;
+ /* Doppelt belegte Spieler auflösen (kann passieren, wenn zwei Geräte gleichzeitig zuteilen): laufendes Spiel behalten, den Rest wieder freigeben */
+ const lm=liveMids();const asg=[];activeTours().forEach(t=>t.matches.forEach(m=>{if(m.board&&!m.winner)asg.push(m);}));
+ asg.sort((x,y)=>(lm.has(y.id)-lm.has(x.id))||(x.board-y.board));const seen=new Set(),bseen=new Set();
+ asg.forEach(m=>{const dup=(real(m.a)&&seen.has(m.a))||(real(m.b)&&seen.has(m.b))||bseen.has(m.board);if(dup&&!lm.has(m.id)){m.board=null;ch=true;return;}seen.add(m.a);seen.add(m.b);bseen.add(m.board);});
  activeTours().forEach(t=>t.matches.forEach(m=>{if(m.board&&!m.winner){occ.add(m.board);busy.add(m.a);busy.add(m.b);}}));
+ lm.forEach(id=>activeTours().forEach(t=>{const m=t.matches.find(x=>x.id===id);if(m&&!m.winner){busy.add(m.a);busy.add(m.b);}}));
  activeTours().forEach(t=>t.matches.filter(m=>playable(m)&&!m.board&&(t.mode!=='league'||m.r===curDay(t))).sort((a,b)=>prio(a)-prio(b)).forEach(m=>{
   if(busy.has(m.a)||busy.has(m.b))return;const b=t.boards.find(x=>x<=boardsN()&&!occ.has(x));if(b==null)return;
-  m.board=b;occ.add(b);busy.add(m.a);busy.add(m.b);}));}
+  m.board=b;occ.add(b);busy.add(m.a);busy.add(m.b);ch=true;}));return ch;}
 
 /* --- Anzeige --- */
 function canPlay(m){return playable(m)&&m.board&&isStaff();}
@@ -4401,7 +4408,9 @@ function tourStatsHTML(t){const fam=[t.id,...S.tournaments.filter(x=>x.parent===
  const brT=['ko','dko'].includes(t.mode)||(t.mode==='groups'&&t.phase==='ko')?t:S.tournaments.find(x=>x.parent===t.id&&x.mode==='ko');
  if(brT)h+=`<div class="sec">Turnierbaum${brT!==t?` – ${esc(brT.name)}`:''}</div><div class="card">${bracketHTML(brT,'W',rng(brT.rounds),r=>rName(brT,r))}</div>`;
  return h;}
-function playMatch(tid,mid,fromBoard){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);whoStarts([m.a,m.b],first=>startX01([m.a,m.b],t.start,fmtOf(t,m),t.dOut,{tid,mid,board:fromBoard||null},{first}));}
+function playMatch(tid,mid,fromBoard){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);
+ const other=Object.values(S.screens||{}).find(x=>x&&x.live&&x.live.tref&&x.live.tref.mid!==mid&&Date.now()-(x.at||0)<30*60000&&x.live.players&&x.live.players.some(p=>p===m.a||p===m.b));
+ if(other){const p=other.live.players.find(p=>p===m.a||p===m.b);return toast(`${U(p).nick} spielt gerade noch${other.live.tref.board?' an Board '+other.live.tref.board:''} – erst wenn das Spiel fertig ist`,4500);}whoStarts([m.a,m.b],first=>startX01([m.a,m.b],t.start,fmtOf(t,m),t.dOut,{tid,mid,board:fromBoard||null},{first}));}
 function manualRes(tid,mid){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);const f=fmtOf(t,m);const need=fmtNeed(f.bo);const unit=f.sets?'Sets':'Legs';
  modal(`<h3>Ergebnis eintragen</h3><p class="muted small">${fmtStr(f)} – Sieger braucht ${need} ${unit}${f.bo%2===0&&!isKO(m)?`, bei ${f.bo/2}:${f.bo/2} unentschieden`:''}.</p>
  <div class="row"><span class="sp">${AV(U(m.a))} ${esc(U(m.a).nick)}</span><input id="ra" type="number" min="0" max="${need}" style="max-width:80px" placeholder="${unit}"></div>
