@@ -798,7 +798,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=78;
+const APPV=79;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -4198,6 +4198,7 @@ function vTourNew(){const n=boardsN();if(!tset)tset={name:'Training '+new Date()
  <div class="row" style="margin:8px 0"><button class="sm ghost" onclick="tset.players=players().map(p=>p.id);render()">Alle ${players().length} hinzufügen</button>${np?`<button class="sm ghost" onclick="tset.players=[];render()">Alle entfernen</button>`:''}</div>
  <div class="selchips">${tset.players.map(id=>`<span class="selchip">${AV(U(id),22)} ${esc(U(id).nick)}<button onclick="togT('${id}')">✕</button></span>`).join('')||'<span class="muted small">Noch niemand ausgewählt.</span>'}</div>
  ${tset.mode==='groups'&&np>=4?`<p class="muted small">${tset.groupCount} Gruppen à ca. ${Math.round(np/tset.groupCount)} Spieler, ${Math.min(tset.qual,Math.floor(np/tset.groupCount))*tset.groupCount} kommen in die K.-o.-Runde.</p>`:''}
+ ${np>=2?tHcHTML(tset,'tset'):''}
  <button class="pri" style="width:100%;margin-top:18px;padding:16px" onclick="createTour()" ${np>=(tset.mode==='groups'?4:2)&&tset.boards.length?'':'disabled'}>Turnier erstellen & auslosen</button>
  ${tset.mode==='groups'&&np<4?'<p class="muted small">Für Gruppen braucht es mindestens 4 Spieler.</p>':''}</div>`;}
 let tq='';
@@ -4257,6 +4258,26 @@ function pairSwiss(t,r){const order=(r===1?shuffle(t.players.slice()):swissTable
  let s=0;while(pool.length){const a=pool.shift();let j=pool.findIndex(b=>!met.has(a+'|'+b));if(j<0)j=0;mk(t,{br:'S',r,s:s++,a,b:pool.splice(j,1)[0]});}
  t.curRound=r;}
 
+
+/* ===================== Turnier-Handicaps je Spieler ===================== */
+const OUTL={double:'Double Out',single:'Single Out',master:'Master Out'};
+function tHcOf(t,id){const h=(t.hc||{})[id];if(!h)return null;const st=h.start&&h.start!==t.start?h.start:null;const out=h.out&&h.out!==(t.dOut?'double':'single')?h.out:null;return st||out?{start:st,out}:null;}
+function tHcLbl(t,id){const h=tHcOf(t,id);if(!h)return '';return [h.start?h.start:'',h.out?OUTL[h.out]:''].filter(Boolean).join(' · ');}
+let THC_OPEN=false;
+function tHcHTML(t,ref){const hc=t.hc||{};const ids=t.players.filter(id=>tHcOf(t,id));const base=t.start;const defOut=t.dOut?'double':'single';
+ const offs=[-200,-150,-100,-50,0,100,200,300].filter(o=>base+o>=101&&base+o<=1001);
+ const row=id=>{const h=hc[id]||{};const st=h.start||base;const out=h.out||defOut;
+  return `<div class="card" style="padding:10px 12px;margin:8px 0 0"><div class="row"><b class="sp">${AV(U(id),22)} ${esc(U(id).nick)}</b>${tHcOf(t,id)?`<span class="badge y">⚖️ ${esc(tHcLbl(t,id))}</span><button class="sm ghost" onclick="tHcSet('${ref}','${id}',null)">✕</button>`:''}</div>
+  <div class="muted small" style="margin:6px 0 2px">Startpunkte (alle anderen: ${base})</div><div class="chips">${offs.map(o=>`<button class="${st===base+o?'on':''}" onclick="tHcSet('${ref}','${id}','start',${base+o})">${o?(o>0?'+':'−')+Math.abs(o)+' → '+(base+o):'Normal'}</button>`).join('')}</div>
+  <div class="muted small" style="margin:6px 0 2px">Check-out (alle anderen: ${OUTL[defOut]})</div><div class="chips">${['single','double','master'].map(k=>`<button class="${out===k?'on':''}" onclick="tHcSet('${ref}','${id}','out','${k}')">${OUTL[k]}</button>`).join('')}</div></div>`;};
+ const others=t.players.filter(id=>!ids.includes(id));
+ return `<label>⚖️ Handicaps (optional)</label><p class="muted small" style="margin:0">Für einzelne Spieler andere Startpunkte oder einen anderen Check-out – z. B. Erwachsene starten bei 701 und müssen Double Out spielen, Kids starten bei 301 mit Single Out. Gilt in jedem Turnierspiel dieses Spielers.</p>
+ ${ids.map(row).join('')}
+ ${others.length?`<div class="row" style="margin-top:8px;gap:8px"><select id="thcsel" style="flex:1"><option value="">Spieler wählen …</option>${others.map(id=>`<option value="${id}">${esc(U(id).nick)}</option>`).join('')}</select><button class="sm" onclick="const v=document.getElementById('thcsel').value;if(v)tHcAdd('${ref}',v)">＋ Handicap</button></div>`:''}`;}
+function tHcObj(ref){return ref==='tset'?tset:S.tournaments.find(x=>x.id===ref);}
+function tHcAdd(ref,id){const t=tHcObj(ref);t.hc=t.hc||{};t.hc[id]={start:t.start+100,out:t.dOut?'double':'single'};if(t.start+100>1001)t.hc[id].start=t.start-100;tHcDone(ref);}
+function tHcSet(ref,id,k,v){const t=tHcObj(ref);t.hc=t.hc||{};if(k===null){delete t.hc[id];}else{t.hc[id]=t.hc[id]||{};t.hc[id][k]=v;}tHcDone(ref);}
+function tHcDone(ref){if(ref==='tset'){render();return;}save();tourAdjust(ref);render();}
 function createTour(){const t=makeTour(tset);tset=null;toast('Turnier erstellt & ausgelost 🎲');go('tourview',t.id);}
 function makeTour(cfg){const t={id:uid(),created:Date.now(),status:'open',winner:null,...JSON.parse(JSON.stringify(cfg)),matches:[]};const ps=t.players;
  if(t.mode==='ko'||t.mode==='dko')buildBracket(t,t.seed?seedPairs(t.seed):randomPairs(ps),t.mode==='dko');
@@ -4321,7 +4342,7 @@ function assignAll(){const occ=new Set(),busy=new Set();let ch=false;
 /* --- Anzeige --- */
 function canPlay(m){return playable(m)&&m.board&&isStaff();}
 function matchHTML(t,m){if(!real(m.a)&&!real(m.b))return'';if(m.bye&&!real(m.a)&&m.br!=='W')return'';
- const nm=id=>id==='BYE'?'<span class="muted">Freilos</span>':id?`${AV(U(id))} ${(t.out||[]).includes(id)?`<s style="opacity:.6">${esc(U(id).nick)}</s>`:esc(U(id).nick)}`:'<span class="muted">—</span>';
+ const nm=id=>id==='BYE'?'<span class="muted">Freilos</span>':id?`${AV(U(id))} ${(t.out||[]).includes(id)?`<s style="opacity:.6">${esc(U(id).nick)}</s>`:esc(U(id).nick)}${tHcOf(t,id)?` <span class="badge y" style="font-size:10px;padding:1px 5px" title="Handicap">⚖️ ${esc(tHcLbl(t,id))}</span>`:''}`:'<span class="muted">—</span>';
  const cls=id=>m.winner==='DRAW'?'':m.winner&&!m.bye?(m.winner===id?'w':'l'):m.bye&&real(id)?'w':'';
  const gm=m.winner&&!m.bye&&S.games.find(g=>g.mid===m.id);
  return `<div class="match"${gm?` style="cursor:pointer" title="Spiel-Details ansehen" onclick="gameDetail('${gm.id}')"`:''}>${playable(m)?`<div class="row small" style="margin-bottom:4px">${m.board?`<span class="badge g">Board ${m.board}</span>`:t.mode==='league'&&m.r!==curDay(t)?`<span class="badge">geplant</span>`:`<span class="badge">wartet auf Board</span>`}<span class="sp"></span><span class="muted">${fmtShort(fmtOf(t,m))}</span></div>`:m.winner==='DRAW'?`<div class="small" style="margin-bottom:4px"><span class="badge y">🤝 Unentschieden</span></div>`:m.wo?`<div class="small" style="margin-bottom:4px"><span class="badge">🏳️ kampflos</span></div>`:''}
@@ -4391,6 +4412,7 @@ function tourAdjust(tid){const t=S.tournaments.find(x=>x.id===tid);if(!t)return;
  ${ko&&t.bestOfFinal?stepperHTML(`Finale: Best of ${t.bestOfFinal} ${u}`,t.bestOfFinal,`tourFmt('${tid}','fin',-1)`,`tourFmt('${tid}','fin',1)`,t.bestOfFinal>1,t.bestOfFinal<11):''}`:''}
  ${t.mode==='swiss'?`<div class="sec">Schweizer System</div><p class="muted small" style="margin-top:0">Gespielt wird bis Runde <b style="color:var(--text)">${t.swissRounds}</b>, aktuell Runde ${t.curRound}.</p><div class="row"><button class="pri sp" onclick="tourSwissMore('${tid}')">＋ Eine Runde mehr</button>${t.swissRounds>t.curRound?`<button class="ghost sp" onclick="tourSwissLess('${tid}')">− Eine Runde weniger</button>`:''}</div>`:''}
  ${!['ko','dko','groups'].includes(t.mode)&&!t.parent?`<div class="sec">K.-o.-Runde anhängen</div><p class="muted small" style="margin-top:0">Startet aus diesem Turnier eine K.-o.-Runde. Gesetzt wird nach der aktuellen Tabelle: Platz 1 spielt gegen den Letzten, Platz 2 gegen den Vorletzten usw.${open?` <b style="color:var(--gold)">Achtung: Es sind noch ${open} Spiele offen.</b>`:''}</p><button class="pri" style="width:100%" onclick="koDlg('${tid}')">🏆 K.-o.-Runde starten …</button>`:''}
+ ${t.status!=='done'?`<div class="sec">Handicaps</div>${tHcHTML(t,t.id)}<p class="muted small">Gilt für alle Spiele, die noch nicht gestartet sind.</p>`:''}
  <button class="ghost" style="width:100%;margin-top:14px" onclick="closeModal()">Fertig</button>`);}
 function tourFmt(tid,k,d){const t=S.tournaments.find(x=>x.id===tid);if(!t)return;if(k==='bo'){t.fmt={...tFmt(t)};t.fmt.bo=stepBo(t.fmt.bo%2?t.fmt.bo:t.fmt.bo-1,d,false);delete t.bestOf;}else t.bestOfFinal=stepBo(t.bestOfFinal,d,false);save();tourAdjust(tid);render();}
 function tourSwissMore(tid){const t=S.tournaments.find(x=>x.id===tid);if(!t)return;t.swissRounds++;
@@ -4406,7 +4428,7 @@ function koDlg(tid){const t=S.tournaments.find(x=>x.id===tid);if(!t)return;const
  <p class="muted small">${n} Spieler${n>=2&&(n&(n-1))?` – ${2**Math.ceil(Math.log2(n))-n} Freilos${2**Math.ceil(Math.log2(n))-n===1?'':'e'} für die Besten`:''}</p>
  <div class="row"><button class="ghost sp" onclick="tourAdjust('${tid}')">Zurück</button><button class="pri sp" ${n<2?'disabled':''} onclick="koStart('${tid}')">K.-o.-Runde auslosen</button></div>`);}
 function koStart(tid){const t=S.tournaments.find(x=>x.id===tid);if(!t||!KO_SEL)return;const ids=tourStand(t).filter(id=>KO_SEL.ids.has(id));if(ids.length<2)return toast('Mindestens 2 Spieler');
- const k=makeTour({name:t.name+' – K.-o.-Runde',kind:t.kind,mode:'ko',start:t.start,fmt:{...tFmt(t),bo:KO_BO},bestOfFinal:KO_BO,dOut:t.dOut,boards:(t.boards||[]).slice(),players:ids,seed:ids,parent:t.id});
+ const k=makeTour({name:t.name+' – K.-o.-Runde',kind:t.kind,mode:'ko',start:t.start,fmt:{...tFmt(t),bo:KO_BO},bestOfFinal:KO_BO,dOut:t.dOut,boards:(t.boards||[]).slice(),players:ids,seed:ids,parent:t.id,hc:t.hc?JSON.parse(JSON.stringify(t.hc)):undefined});
  if(t.status!=='done'&&!t.matches.some(playable)){}KO_SEL=null;closeModal();toast('🏆 K.-o.-Runde ist ausgelost');TV_TAB='games';go('tourview',k.id);}
 function tourStatsHTML(t){const fam=[t.id,...S.tournaments.filter(x=>x.parent===t.id).map(x=>x.id)];const gs=S.games.filter(g=>fam.includes(g.tid));
  const R={};const row=id=>R[id]=R[id]||{id,sp:0,s:0,lw:0,ll:0,darts:0,pts:0,best:0,f9:0,f9n:0,s180:0,s140:0,s100:0,hiCo:0,bl:null,co:0};
@@ -4426,7 +4448,7 @@ function tourStatsHTML(t){const fam=[t.id,...S.tournaments.filter(x=>x.parent===
  return h;}
 function playMatch(tid,mid,fromBoard){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);
  const other=Object.values(S.screens||{}).find(x=>x&&x.live&&x.live.tref&&x.live.tref.mid!==mid&&Date.now()-(x.at||0)<30*60000&&x.live.players&&x.live.players.some(p=>p===m.a||p===m.b));
- if(other){const p=other.live.players.find(p=>p===m.a||p===m.b);return toast(`${U(p).nick} spielt gerade noch${other.live.tref.board?' an Board '+other.live.tref.board:''} – erst wenn das Spiel fertig ist`,4500);}whoStarts([m.a,m.b],first=>startX01([m.a,m.b],t.start,fmtOf(t,m),t.dOut,{tid,mid,board:fromBoard||null},{first}));}
+ if(other){const p=other.live.players.find(p=>p===m.a||p===m.b);return toast(`${U(p).nick} spielt gerade noch${other.live.tref.board?' an Board '+other.live.tref.board:''} – erst wenn das Spiel fertig ist`,4500);}const hc=[tHcOf(t,m.a),tHcOf(t,m.b)];whoStarts([m.a,m.b],first=>startX01([m.a,m.b],t.start,fmtOf(t,m),t.dOut,{tid,mid,board:fromBoard||null},{first,hc:hc.some(Boolean)?hc:null}));}
 function manualRes(tid,mid){const t=S.tournaments.find(x=>x.id===tid),m=t.matches.find(x=>x.id===mid);const f=fmtOf(t,m);const need=fmtNeed(f.bo);const unit=f.sets?'Sets':'Legs';
  modal(`<h3>Ergebnis eintragen</h3><p class="muted small">${fmtStr(f)} – Sieger braucht ${need} ${unit}${f.bo%2===0&&!isKO(m)?`, bei ${f.bo/2}:${f.bo/2} unentschieden`:''}.</p>
  <div class="row"><span class="sp">${AV(U(m.a))} ${esc(U(m.a).nick)}</span><input id="ra" type="number" min="0" max="${need}" style="max-width:80px" placeholder="${unit}"></div>
