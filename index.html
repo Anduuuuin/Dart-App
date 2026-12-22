@@ -481,6 +481,20 @@ body.livetab .mgvis .pad button{padding:0!important}
 body.livetab .mgpad .mggrid{grid-auto-rows:minmax(0,1fr)}
 body.livetab .mgpad>.row button{padding:0!important;height:min(7vh,58px)}
 body.livetab .mgr{overflow:hidden}
+/* Legs-Anzeige */
+.sc-p .lgbox{position:static;display:flex;gap:6px;margin:0 0 6px}
+.lgb{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:6px;align-items:center;background:#f2c14e1f;border:2px solid #f2c14e66;border-radius:10px;padding:2px 8px;line-height:1}
+.lgb b{grid-row:1/3}
+.lgb b{font-size:30px;font-weight:900;color:var(--gold);font-family:Outfit,Inter,system-ui,sans-serif}
+.lgb small{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--gold);opacity:.85;align-self:end}
+.lgb i{display:flex;gap:3px;align-self:start;margin-top:2px}.lgb i span{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--gold);opacity:.7}.lgb i span.on{background:var(--gold);opacity:1}
+.x01.big .sc-p .lgbox{position:static;grid-area:legs;justify-self:start;gap:1vw;margin:.4vh 0}
+.x01.big .lgb{border-radius:1.4vh;padding:.4vh 1vw;column-gap:.8vw;border-width:3px}
+.x01.big .lgb b{font-size:min(8.5vh,7vw)}
+.x01.big .lgb small{font-size:min(2.2vh,1.9vw)}
+.x01.big .lgb i span{width:min(1.8vh,1.5vw);height:min(1.8vh,1.5vw);border-width:2px}
+.x01.big .sc-p{opacity:.62}.x01.big .sc-p.cur{opacity:1}
+.x01.big .xin .pad button.undo{font-size:min(5vh,3.4vw)!important}.x01.big .xin .pad button.undo .ul{display:none}
 .gdt{width:100%;border-collapse:collapse}.gdt td,.gdt th{padding:6px 8px;border-top:1px solid var(--line)}
 #mbox.wide{max-width:720px;width:calc(100vw - 24px)}
 .wt-all{height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:10px}
@@ -798,7 +812,7 @@ function togWatch(){const m=me();if(!m)return;m.watchOk=!m.watchOk;save();render
  toast(m.watchOk?'📺 Zuschauen erlaubt – deine Spiele können jetzt auf einem anderen Gerät angezeigt werden':'Zuschauen ausgeschaltet – deine Spiele sieht niemand mehr live');}
 
 /* ===================== Version & automatisches Update ===================== */
-const APPV=79;
+const APPV=80;
 async function checkUpdate(){if(location.protocol==='file:')return;try{const t=await (await fetch('sw.js?'+Date.now(),{cache:'no-store'})).text();const m=t.match(/dartclub-v(\d+)/);if(!m||+m[1]<=APPV)return;
  try{const r=await navigator.serviceWorker?.getRegistration();r&&r.update();}catch(e){}
  const busy=S.live||document.querySelector('#modal.show')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -3011,6 +3025,11 @@ const MCO={};(function(){const fin=[],any=[];for(let n=20;n>=1;n--)fin.push(['T'
  for(let v=2;v<=180;v++){let p=two(v);if(!p){if(CO[v])p=CO[v];else for(const a of any){const r=two(v-a[1]);if(r){p=[a[0],...r];break;}}}if(p)MCO[v]=p;}})();
 function outOf(L,i){const h=i!=null&&L.hc&&L.hc[i];return (h&&h.out)||L.out||(L.dOut?'double':'single');}
 function startOf(L,i){const h=L.hc&&L.hc[i];return (h&&h.start)||L.start;}
+
+/* Legs/Sets groß und gut lesbar (auch von hinten): Zahl + Punkte für „first to N“ */
+function lgDots(n,need){if(need>7)return '';return '<i>'+[...Array(need)].map((_,k)=>`<span class="${k<n?'on':''}"></span>`).join('')+'</i>';}
+function lgBox(L,f,i){const blk=(lbl,n,need)=>`<div class="lgb"><b>${n}</b><small>${lbl}</small>${lgDots(n,need)}</div>`;
+ return `<div class="legs lgbox">${f.sets?blk('Sets',L.sets[i],fmtNeed(f.bo)):''}${blk('Legs',L.legs[i],f.sets?fmtNeed(f.setLegs):fmtNeed(f.bo))}</div>`;}
 function hcLabel(L,i){const h=L.hc&&L.hc[i];if(!h)return '';const a=[];if(h.start&&h.start!==L.start)a.push(h.start);if(h.out&&h.out!==(L.out||(L.dOut?'double':'single')))a.push({double:'Double Out',single:'Single Out',master:'Master Out'}[h.out]);return a.join(' · ');}
 function coTable(L,i){const o=outOf(L,i===undefined?L.cur:i);return o==='double'?CO:o==='master'?MCO:null;}
 function outLabel(L){return {double:'Double Out',single:'Single Out',master:'Master Out'}[outOf(L)]+(L.din?' · Double In':'');}
@@ -3369,7 +3388,7 @@ function vX01(){const L=S.live;const f=L.fmt;
  const showScore=f.sets||f.bo>1;
  const big=bigOn();
  return `<div class="x01 ${big?'big':''}"><div class="row muted small xtop" style="margin-bottom:8px"><span>${L.online?'<span class="badge g">🌐 Online</span> ':''}${L.start} · ${fmtStr(f)} · ${outLabel(L)}</span>${L.tref?`<span class="badge y">${esc(S.tournaments.find(t=>t.id===L.tref.tid)?.name||'Turnier')}</span>`:''}<span class="sp"></span>${rtcBtn()}<button class="sm ghost xset" onclick="x01Menu()" title="Einstellungen: Checkout-Wege, Anzeige, Zuschauer …">⚙️</button>${big?'<button class="sm ghost xset" onclick="leaveLive()" title="Spiel verlassen">✕</button>':''}</div>
- <div class="xgrid"><div class="xl"><div class="sc-players n${L.players.length}">${L.players.map((id,i)=>{const s=L.st[i];return `<div class="sc-p ${i===L.cur?'cur':''}">${i===L.cur&&L.players.length>1?'<div class="turn">🎯 AM WURF</div>':''}${showScore?`<span class="legs">${f.sets?`Sets ${L.sets[i]} · Legs ${L.legs[i]}`:`Legs ${L.legs[i]}`}</span>`:''}
+ <div class="xgrid"><div class="xl"><div class="sc-players n${L.players.length}">${L.players.map((id,i)=>{const s=L.st[i];return `<div class="sc-p ${i===L.cur?'cur':''}">${i===L.cur&&L.players.length>1?'<div class="turn">🎯 AM WURF</div>':''}${showScore?lgBox(L,f,i):''}
   <div class="nm">${L.team?`<span class="badge ${L.team[i]?'r':'g'}" style="margin-right:4px">${L.team[i]?'B':'A'}</span>`:''}${AV(U(id))} ${esc(U(id).nick)}${hcLabel(L,i)?` <span class="badge y" title="Handicap">⚖️ ${hcLabel(L,i)}</span>`:''}${L.din&&L.inn&&!L.inn[i]?' <span class="badge" title="Noch kein Doppel getroffen">🔒 D-In</span>':''}</div><div class="rem">${L.scores[i]}</div>
   <div class="meta"><span>Ø ${f1(s.darts?s.pts/s.darts*3:0)}</span><span>Letzte: ${s.last??'–'}</span><span>Darts im Leg: ${s.ld||0}</span></div>
   ${i===L.cur?`<div class="co">${co}</div>`:''}${i===L.cur&&AD.on&&AD.ok?`<div class="adw">${adDarts()}</div>`:''}</div>`;}).join('')}</div></div>
